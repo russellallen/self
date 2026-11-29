@@ -122,6 +122,7 @@ class OS {
   // Snapshot helpers, etc.:
   static FILE*     start_compressing_snapshot(const char* compression_f, const char* fullFileName, SignalBlocker*& sb);
   static int         end_compressing_snapshot(FILE* snapFile);
+  static bool                  sync_snapshot(FILE* snapFile, const char* fullFileName);
   static FILE*   start_decompressing_snapshot(FILE* snap, const char* decompression_filter);
   static void      end_decompressing_snapshot();
   

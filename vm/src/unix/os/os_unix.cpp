@@ -727,6 +727,74 @@ FILE*  OS::start_compressing_snapshot(const char* compression_f, const char* ful
 int OS::end_compressing_snapshot(FILE* f) { return pclose(f); }
 
 
+// Force everything written to fd onto the storage device itself.
+// On macOS fsync only hands the data to the drive, which may keep it in a
+// volatile cache; F_FULLFSYNC makes the drive flush too.  Elsewhere fsync
+// already means that.  F_FULLFSYNC is tested for by name rather than by
+// target so that any other system providing it gets it as well, and since
+// not every filesystem implements it, fsync is the fallback.
+static bool sync_to_device(int fd) {
+  int r;
+# ifdef F_FULLFSYNC
+  do r = fcntl(fd, F_FULLFSYNC); while (r == -1 && errno == EINTR);
+  if (r != -1) return true;
+# endif
+  do r = fsync(fd); while (r == -1 && errno == EINTR);
+  if (r == 0) return true;
+  // Things that cannot be synced at all (a pipe, a device, some network
+  // mounts) say so with one of these; that is not a failed snapshot.
+  if (errno == EINVAL) return true;
+# ifdef ENOTSUP
+  if (errno == ENOTSUP) return true;
+# endif
+# ifdef EOPNOTSUPP
+  if (errno == EOPNOTSUPP) return true;
+# endif
+  return false;
+}
+
+
+// Make a just-written snapshot durable: once this returns true the snapshot
+// survives a power failure or system crash.
+// Pass the still-open stream if the VM wrote the file itself.  Pass NULL if
+// a compression filter wrote it (and has exited); the file is then reopened
+// by name, since syncing through any descriptor flushes the whole file.
+// Returns false with errno set if the snapshot could not be flushed.
+bool OS::sync_snapshot(FILE* snapFile, const char* fullFileName) {
+  if (snapFile != NULL) {
+    if (fflush(snapFile) != 0  ||  !sync_to_device(fileno(snapFile)))
+      return false;
+  } else {
+    // write-only: some systems refuse to fsync a read-only descriptor
+    int fd= open(fullFileName, O_WRONLY);
+    if (fd < 0) return false;
+    bool ok= sync_to_device(fd);
+    int e= errno;
+    close(fd);
+    errno= e;
+    if (!ok) return false;
+  }
+
+  // Also flush the directory, so that the snapshot's name (and the rename
+  // of the previous snapshot to its backup) is on disk too.  Best effort:
+  // the directory may be unreadable, and some systems cannot sync one.
+  size_t len= strlen(fullFileName);
+  char* dir= new char[len + 2];
+  strcpy(dir, fullFileName);
+  char* slash= strrchr(dir, '/');
+  if      (slash == NULL)  strcpy(dir, ".");
+  else if (slash == dir)   dir[1]= '\0';
+  else                     *slash= '\0';
+  int dfd= open(dir, O_RDONLY);
+  delete [] dir;
+  if (dfd >= 0) {
+    (void) sync_to_device(dfd);
+    close(dfd);
+  }
+  return true;
+}
+
+
 static pid_t child;
 
 # if TARGET_OS_VERSION == SUNOS_VERSION

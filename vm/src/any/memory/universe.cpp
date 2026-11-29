@@ -804,8 +804,22 @@ bool universe::write_snapshot(const char *fileName,
 
   write_delim(snapFile, end_delim);
 
-  if (compressed_snapshot ? OS::end_compressing_snapshot(snapFile) : fclose(snapFile))
-    return false;
+  // Do not report success until the snapshot is safely on disk.
+  if (compressed_snapshot) {
+    if (OS::end_compressing_snapshot(snapFile))
+      return false;
+    if (!OS::sync_snapshot(NULL, fullFileName))
+      return false;
+  } else {
+    bool synced= OS::sync_snapshot(snapFile, fullFileName);
+    int  sync_errno= errno;
+    if (fclose(snapFile))
+      return false;
+    if (!synced) {
+      errno= sync_errno;
+      return false;
+    }
+  }
     
   if (!OS::setup_snapshot_to_run(fullFileName))
     warning("could not make Snapshot runnable");
