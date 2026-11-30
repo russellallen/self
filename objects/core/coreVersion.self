@@ -30,7 +30,8 @@ missing or the objects are not in a git checkout.\x7fModuleInfo: Module: coreVer
                  '{ git diff --quiet HEAD -- . 2>/dev/null || r="$r-dirty"; ',
                  'echo "$r"; } || echo unknown )'.
             r: os withTempFileDo: [|:tmpName|
-              os command: cmd, ' > ', tmpName IfFail: [^ 'unknown'].
+              "A command that could not be run (no shell, say) leaves no file to read."
+              0 = (os command: cmd, ' > ', tmpName IfFail: [^ 'unknown']) ifFalse: [^ 'unknown'].
               tmpName asFileContents].
             r isEmpty ifTrue: 'unknown' False: [r shrinkwrapped]).
         } | ) 
