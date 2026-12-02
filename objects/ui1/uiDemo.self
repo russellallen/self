@@ -760,8 +760,8 @@ the current state of the system in an executable snapshot file.
                 [' ' printLine. ' ' printLine.
                 'The demo must start with a fresh user interface but' printLine.
                 'you currently have one running.' printLine.
-                'If you really want to run the demo, say \"ui quit\"' printLine.
-                'then try "ui demo" again.' printLine.
+                'If you really want to run the demo, say \"ui1 ui quit\"' printLine.
+                'then try "ui1 ui demo" again.' printLine.
                 ' ' printLine. ' ' printLine.
                  ^ self ].
 
