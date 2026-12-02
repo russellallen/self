@@ -887,7 +887,7 @@ SlotsToOmit: parent.
             '  preferences xDisplay: \'YOUR-DISPLAY\' '     printLine.
             ''                                              printLine.
             'To start the ui type:'                         printLine.
-            '  ui demo'                                     printLine.
+            '  ui1 ui demo'                                 printLine.
             ''                                              printLine.
             'For the required XQuartz settings (incl. 256-color/8-bit), see' printLine.
             '"Running the UI under X11 (XQuartz) on macOS" in readme.md.'    printLine.
