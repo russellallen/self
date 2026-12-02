@@ -1,9 +1,40 @@
-Changes in Master
------------------
+Changes in Self 2026.1
+----------------------
+
+Supported platforms:
+
+* Tier 1, supported, and built and tested for each release:
+    * the 64-bit VM on aarch64 (ARM64): macOS (Apple Silicon), Linux (glibc and musl), FreeBSD
+      and NetBSD
+    * the 64-bit VM on x86_64: Linux (glibc and musl), FreeBSD and NetBSD
+    * the 32-bit VM on i386: Linux (glibc and musl), FreeBSD and NetBSD
+* Tier 2, supported in the past. The code is still in the system and may be revived if
+  resources permit:
+    * the 32-bit VM on SPARC and PowerPC under NetBSD
+* Tier 3, supported in the past, with no plan to support them now. The code is still in the
+  system but may be removed:
+    * the 32-bit VM on Mac OS X on PowerPC
+    * the 32-bit VM on Mac OS X on amd64
+    * the 32-bit VM on Solaris on SPARC
+
+Incompatible changes:
+
+* Snapshots saved by this release cannot be read by older 32-bit VMs. Existing 32-bit snapshots
+  (formats 12 and 13) can still be read. Worlds saved by development versions of the 64-bit VM
+  must be rebuilt
+* `allUI` has been replaced by `allUI1`, and ui1 now lives in its own `ui1` namespace
+* `point` `#!` and `##!` now answer half-open rectangles rather than closed `oldStyleRectangle`s
+* `_VMversion`, and so `about vm`, now always answers the VM's own version and snapshot format,
+  not the format of the snapshot that was loaded
+* Neither VM prints a version banner on startup any more; use `--vm-version` instead
+
+Known limitations:
+
+* The 64-bit VM has no NIC: it runs the interpreter and the SIC only
+* The 32-bit VM cannot load snapshots saved by the 64-bit VM
 
 Deprecated:
 
-* travis-ci.org for CI
 * Sun-era build/development tools (moved from tools/ to historical/tools/ and no longer built)
 
 VM:
@@ -12,7 +43,7 @@ VM:
 * Building the VM now works again on PPC MacOS X (Leopard) and x64 MacOS X (El Capitan)
 * New 64-bit VM in `vm64/`, alongside the 32-bit VM in `vm/`, for x86_64 and aarch64 (ARM64).
   Builds on macOS (Apple Silicon), Linux (glibc and musl), NetBSD and FreeBSD.
-  The cmake option `BUILD_64BIT` selects which VM is built
+  Build it with `cmake -S vm64`, or from the top-level directory with `-DBUILD_64BIT=ON`
 * The 64-bit VM runs a bytecode interpreter with persistent inline caches as its first tier,
   and tiers hot methods up to the SIC optimising compiler, using the interpreter's type feedback.
   New SIC backends for aarch64 and x86_64; the SIC is on by default on aarch64 and on non-Apple
@@ -21,19 +52,13 @@ VM:
 * MacOS is supported again, on Apple Silicon with the 64-bit VM: the Quartz graphics layer has been
   ported to Cocoa and CoreText, and there is a double-clickable `Self.app` with a world chooser
   and its own console window
-* Both VMs now take their version number, 2026.1, from a top-level `VERSION` file. The file
-  holds `2026.1-dev` while working towards a release and plain `2026.1` in the commit that is
-  released. A development VM says so in `--vm-version`, in the snapshots it saves and in a
-  new fourth element of `_VMversion`, which `about vmIsDevelopment` answers
+* Both VMs now take their version number from a top-level `VERSION` file. A VM built between
+  releases is a development version, and says so in `--vm-version`, in the snapshots it saves
+  and in a new fourth element of `_VMversion`, which `about vmIsDevelopment` answers
 * New snapshot header for both VMs, which gives the word size and the snapshot format on their
-  own lines. Existing 32-bit snapshots (formats 12 and 13) can still be read, but older 32-bit
-  VMs cannot read snapshots saved by this one, and worlds saved by development versions of the
-  64-bit VM must be rebuilt. Each VM now says why when given a snapshot it cannot read
-* `_VMversion`, and so `about vm`, now always answers the VM's own version and snapshot format,
-  not the format of the snapshot that was loaded
-* Neither VM prints a version banner on startup any more. `--vm-version` prints the version
-  and build and exits, without starting the VM. On the 64-bit VM `--vm-flags` prints the
-  platform flag settings
+  own lines. Each VM now says why when given a snapshot it cannot read
+* `--vm-version` prints the version and build and exits, without starting the VM. On the
+  64-bit VM `--vm-flags` prints the platform flag settings
 * The VM's build is now identified by its git revision, platform and build configuration
   rather than by the time it was built, so rebuilding unchanged sources gives the same VM and
   no longer relinks. Building from a source tree without git, or without tags, works
@@ -54,10 +79,12 @@ Objects:
   as well as X11. It now lives in its own `ui1` namespace and is loaded by `allUI1` (replacing
   `allUI`), with separate Quartz and X11 backends and a synthetic-input test driver. Open it with
   `ui1 ui open`. On Quartz this needs the 64-bit VM
-* Graphics layer extended for ui1: `quartz` gains an X11-style graphics context protocol,
-  8-bit indexed pixmaps and stipples. `quartz withAntialiasing:Do:` now switches font smoothing
-  as well as antialiasing, which also affects Morphic
-* `point` `#!` and `##!` now answer half-open rectangles rather than closed `oldStyleRectangle`s
+* Morphs can now have roles, and can send messages to every submorph or owner with a given role
+  (`morphsWithRole:`, `ownersWithRole:`). See the Morphic chapter of the Handbook
+* New `windowMorph` for holding morph applications
+* The Morphic kansas desktop view can be zoomed on Quartz, with Cmd-=, Cmd-- and Cmd-0
+* `about objectsRevision` answers the git revision of the objects directory when the world was
+  built, as `about vmBuildID` does for the VM. `about currentObjectsRevision` asks git afresh
 * `maxSmallInt` and `minSmallInt` work on both 32 and 64 bit VMs
 * `about systemVersion` now writes a development version as `2026.1-dev/3`, meaning working
   towards 2026.1, as the VM does. The older `Development/3 (after 2024.1)` form is still read.
@@ -65,8 +92,6 @@ Objects:
 * `about systemVersion` comparison now takes the year and point into account, where it only
   compared the release number, and puts a development version before its release
 * `paint` equality, hash and store string now include alpha
-* New shells have the evaluator open by default
-* `preferences desktop useViewScrollMorph` defaults to true again
 * New `tests frameworks ci` for running the Self level tests from CI
 * Thanks to nbuwe, assorted improvements to the `xlib` objects
 
@@ -80,7 +105,7 @@ Fixes:
 * Fix to a GC crash in the i386 SIC: the method prologue now clears all memory locals
 * Fix for recent clang optimising away tag bit checks on oops
 
-Changes in Self 24.01
+Changes in Self 2024.1
 ----------------------
 
 Deprecated:
@@ -230,7 +255,7 @@ Changes in Self 4.5.0
       * Constructors (like create_objVector) and converters (like as_mapOop) are
         now static members of their class and also have a static inline
         non-member function.
-    [cdeb93c]
+        [cdeb93c]
   * [GCC] Self can be built with GCC 4.2.1, GCC 4.5, GCC 4.6, GCC 4.7,
     and LLVM-GCC 4.2
   * [OSX/Carbon] Some functionality used by certain primitives was deprecated in
