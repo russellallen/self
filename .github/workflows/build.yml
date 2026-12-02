@@ -150,7 +150,7 @@ jobs:
   # ------------------------------------------------------------ BSD guests
   bsd:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
       fail-fast: false
@@ -198,7 +198,7 @@ jobs:
           fetch-depth: 0      # cmake names the build with git describe --tags
 
       - name: Start guest
-        uses: cross-platform-actions/action@v1.7.0
+        uses: cross-platform-actions/action@v1.8.0
         with:
           operating_system: ${{ matrix.operating_system }}
           version: ${{ matrix.version }}
@@ -209,6 +209,14 @@ jobs:
       - name: Install dependencies (FreeBSD)
         if: matrix.operating_system == 'freebsd'
         run: |
+          # Take packages from release_0, the set frozen at 15.0-RELEASE, not
+          # the default quarterly branch, which is rebuilt in place.  The
+          # kernel modules repository is not needed.
+          sudo mkdir -p /usr/local/etc/pkg/repos
+          printf '%s\n' \
+            'FreeBSD-ports: { url: "pkg+https://pkg.FreeBSD.org/${ABI}/release_0" }' \
+            'FreeBSD-ports-kmods: { enabled: no }' |
+            sudo tee /usr/local/etc/pkg/repos/FreeBSD.conf
           sudo env ASSUME_ALWAYS_YES=yes pkg install -y cmake-core pkgconf gcc14 libX11 libXext ncurses
 
       - name: Install dependencies (NetBSD)
@@ -249,7 +257,7 @@ jobs:
   # -------------------------------------------- vm32 in a FreeBSD i386 chroot
   freebsd-lib32:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
       fail-fast: false
@@ -270,7 +278,7 @@ jobs:
           fetch-depth: 0      # cmake names the build with git describe --tags
 
       - name: Start guest
-        uses: cross-platform-actions/action@v1.7.0
+        uses: cross-platform-actions/action@v1.8.0
         with:
           operating_system: freebsd
           version: '15.0'
@@ -289,6 +297,15 @@ jobs:
           sudo cp /etc/resolv.conf /compat/i386/etc/resolv.conf
           sudo mount -t devfs devfs /compat/i386/dev
           sudo mkdir -p /compat/i386/work
+          # Take packages from release_4, the set frozen at 14.4-RELEASE, not
+          # the default quarterly branch: quarterly is rebuilt in place and
+          # has been published with an empty catalogue.  The kernel modules
+          # repository is of no use in a chroot.
+          sudo mkdir -p /compat/i386/usr/local/etc/pkg/repos
+          printf '%s\n' \
+            'FreeBSD: { url: "pkg+https://pkg.FreeBSD.org/${ABI}/release_4" }' \
+            'FreeBSD-kmods: { enabled: no }' |
+            sudo tee /compat/i386/usr/local/etc/pkg/repos/FreeBSD.conf
           sudo env IGNORE_OSVERSION=yes chroot /compat/i386 /bin/sh -c \
             'env ASSUME_ALWAYS_YES=yes IGNORE_OSVERSION=yes pkg bootstrap -y'
           sudo env IGNORE_OSVERSION=yes chroot /compat/i386 /bin/sh -c \
@@ -317,7 +334,7 @@ jobs:
   # chroot on the amd64 guest and run by its kernel (COMPAT_NETBSD32).
   netbsd-i386:
     name: vm32-netbsd-i386
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 240
     defaults:
       run:
@@ -328,7 +345,7 @@ jobs:
           fetch-depth: 0      # cmake names the build with git describe --tags
 
       - name: Start guest
-        uses: cross-platform-actions/action@v1.7.0
+        uses: cross-platform-actions/action@v1.8.0
         with:
           operating_system: netbsd
           version: '10.2'
