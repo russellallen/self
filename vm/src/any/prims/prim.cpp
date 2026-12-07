@@ -16,6 +16,9 @@
 
 
 # define WHAT_GLUE PROTOTYPES
+  # ifdef sockaddr_entries
+          sockaddr_glue
+  # endif
   # ifdef stat_entries
           stat_glue
   # endif
@@ -2412,6 +2415,10 @@ fntype(&call_and_convert5_glue),
 # include "prim_table_quartz.hh"
 # undef   IN_PRIM_TABLE
 
+
+#ifdef sockaddr_entries
+sockaddr_entries
+#endif
 
 #ifdef stat_entries
 stat_entries

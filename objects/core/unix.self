@@ -58,6 +58,7 @@ SlotsToOmit: comment directory fileInTimeString myComment postFileIn revision su
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          subpartNames <- 'unixPrims_wrappers
+sockaddr_wrappers
 unix_stdin
 '.
         } | ) 
@@ -5970,6 +5971,7 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
  '-- Sub parts'
 
  bootstrap read: 'unixPrims_wrappers' From: 'glue'
+ bootstrap read: 'sockaddr_wrappers' From: 'glue'
  bootstrap read: 'unix_stdin' From: 'core'
 
 
