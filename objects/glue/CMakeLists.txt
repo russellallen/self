@@ -1,6 +1,8 @@
 #!/usr/bin/env cmake
 
 set(SRC_glue
+    sockaddr_glue.cpp
+    sockaddr.primMaker.hh
     stat_glue.cpp
     stat.primMaker.hh
     termcap_glue.cpp

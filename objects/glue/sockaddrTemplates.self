@@ -1,0 +1,37 @@
+'$Revision: 30.1 $'
+
+primitiveMaker reader copy staticLinking create: 'sockaddr' From: '
+
+  -- Copyright 1992-2026 AUTHORS.
+  -- See the legal/LICENSE file for license information and legal/AUTHORS for authors.
+
+  -- Socket primitives that are neutral as to address family.
+  -- A socket address is a byte vector laid out as a struct sockaddr
+  -- of the platform. Self builds and decodes it.
+
+  macroName: sockaddr
+  glueLibraryName: sockaddr_glue.o
+
+traits: traits unixFile
+
+ visibility: privateSlot
+  proxy_null int UnixFile_seal basicBindSockAddr: cbv_len char* = \
+                                 int_or_errno -1 call bind_sockaddr_wrap
+
+  proxy_null int UnixFile_seal basicConnectSockAddr: cbv_len char* = \
+                                 int_or_errno -1 call connect_sockaddr_wrap
+
+  -- The next three answer the number of bytes the kernel wrote.
+
+  proxy_null int UnixFile_seal basicGetSockNameInto: bv_len char* = \
+                                 int_or_errno -1 call getsockname_wrap
+
+  proxy_null int UnixFile_seal basicGetPeerNameInto: bv_len char* = \
+                                 int_or_errno -1 call getpeername_wrap
+
+ visibility: publicSlot
+  proxy_null int UnixFile_seal getsockoptLevel: int \
+                                       OptName: int \
+                                          Into: bv_len char* = \
+                                 int_or_errno -1 call getsockopt_wrap
+'

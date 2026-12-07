@@ -10,6 +10,7 @@
 
 // Include all (static) unix glue header files here
 
+# include       "sockaddr.primMaker.hh"
 # include           "stat.primMaker.hh"
 # include        "termcap.primMaker.hh"
 # include "transcendental.primMaker.hh"
