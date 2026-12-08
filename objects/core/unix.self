@@ -3146,6 +3146,12 @@ SlotsToOmit: parent.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
+         'Comment: See traits abstractFile ioPollInterval. Set for vsock sockets.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
+        
+         ioPollInterval <- 0.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
         
          name <- 'I have never been opened.'.
@@ -3229,6 +3235,7 @@ the family (an integer), and the address (a byteVector).\x7fModuleInfo: Module: 
                                             False: [err: e.         abort value].
                   ]).
                   newSocket initialize: 'accepted connection'.
+                  newSocket ioPollInterval: ioPollInterval.
                   abort value.   "Exit the loop successfully."
                 ] loopExitContinue.
             ].
@@ -3260,6 +3267,24 @@ for us). Agesen, june 1996.\x7fModuleInfo: Module: unix InitialContents: FollowS
                          ].
               ] exit.
             ] loop).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: binding\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         bindSockAddr: addr = ( |
+            | 
+            bindSockAddr: addr IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: binding\x7fComment: Binds to a socket address of any family. The address is a
+byte vector made by one of the sockaddrFor... methods.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         bindSockAddr: addr IfFail: errBlk = ( |
+            | 
+            basicBindSockAddr: addr IfFail: [|:e| ^ errBlk value: e].
+            self).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
@@ -3352,6 +3377,12 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
          'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
+         so_error = 4103.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
          so_keepalive = 8.
         } | ) 
 
@@ -3376,6 +3407,12 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
          'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
+         so_type = 4104.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
          so_useloopback = 64.
         } | ) 
 
@@ -3389,6 +3426,19 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
          'Category: socket operations\x7fCategory: connecting\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          connectFamily: family Port: port Address: address IfFail: errBlk = ( |
+            | 
+            connectRetrying: [|:fb|
+                os connectSocket: self Family: family 
+                           Port: port Address: address IfFail: fb
+            ] IfFail: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: connecting\x7fComment: Evaluates connectBlk with a failure block until the connection
+is made or fails for good. A socket that does not block answers
+EINPROGRESS at first, so the process is suspended and tries again.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         connectRetrying: connectBlk IfFail: errBlk = ( |
              err.
              res.
             | 
@@ -3397,8 +3447,7 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
                 [
                     "Loop until we have a real error or a result."
                      again: false.
-                     res: (os connectSocket: self Family: family 
-                               Port: port Address: address IfFail: [|:e|
+                     res: (connectBlk value: [|:e|
                           ('UNKNOWN 149' = e) || [('UNKNOWN 150' = e) ||
                          [('EINPROGRESS' = e) || [('EALREADY'    = e) ||
                          [('EAGAIN'      = e) || [('EWOULDBLOCK' = e) ||
@@ -3415,6 +3464,24 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
             ].
             err ifNil:    [res]
                 IfNotNil: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: connecting\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         connectSockAddr: addr = ( |
+            | 
+            connectSockAddr: addr IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: connecting\x7fComment: Connects to a socket address of any family. The address is a
+byte vector made by one of the sockaddrFor... methods.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         connectSockAddr: addr IfFail: errBlk = ( |
+            | 
+            connectRetrying: [|:fb| basicConnectSockAddr: addr IfFail: fb]
+                     IfFail: errBlk).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
@@ -3461,6 +3528,32 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Takes apart a socket address and evaluates blk with the
+family, the port and the address. The address is four bytes for
+af_inet, the path (a string) for af_unix, where the port is 0, and
+the CID (an integer) for af_vsock. For any other family the port
+is 0 and the address is addr itself.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         decodeSockAddr: addr Into: blk = ( |
+             family.
+            | 
+            addr size < 2 ifTrue: [
+                ^ blk value: socketConstants af_unspec With: 0 With: addr].
+            family: sockaddrFamilyOf: addr.
+            socketConstants af_inet = family ifTrue: [
+                ^ blk value: family
+                       With: (addr bigEndianIntSize: 16 Signed: false At: 2)
+                       With: (addr copyFrom: 4 UpTo: 8)].
+            socketConstants af_unix = family ifTrue: [
+                ^ blk value: family With: 0 With: sockaddrUnixPathOf: addr].
+            (0 != sockaddrVsockSize) && [socketConstants af_vsock = family] ifTrue: [
+                ^ blk value: family
+                       With: (uint32At: 4 In: addr)
+                       With: (uint32At: 8 In: addr)].
+            blk value: family With: 0 With: addr).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: file naming\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          dirPath = ( |
@@ -3478,6 +3571,41 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
          'Category: file naming\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          directorySeparator = '/'.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         getsockoptIntLevel: level OptName: optName = ( |
+            | 
+            getsockoptIntLevel: level OptName: optName IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fComment: Answers a socket option whose value is a C int, such as
+so_type or so_error. For any other, use getsockoptLevel:OptName:Into:
+with a byte vector of the right size.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         getsockoptIntLevel: level OptName: optName IfFail: errBlk = ( |
+             buf.
+             n.
+            | 
+            buf: byteVector copySize: (typeSizes byteSize: 'int') FillingWith: 0.
+            n: getsockoptLevel: level OptName: optName Into: buf
+                           IfFail: [|:e| ^ errBlk value: e].
+            n < buf size ifTrue: [^ errBlk value: 'the option is not an int'].
+            buf cIntSize: (typeSizes bitSize: 'int') Signed: true At: 0).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: C types\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         hostIsBigEndian = ( |
+             bv.
+            | 
+            bv: byteVector copySize: 2 FillingWith: 0.
+            bv at: 1 Put: 1.
+            1 = (bv cIntSize: 16 Signed: false At: 0)).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
@@ -3634,6 +3762,127 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
                IfFail: [|:e| ^ errBlk value: 'socket failed: ', e].
 
             s bindFamily: socketConstants af_inet Port: port Address: inetConstants in_addr_any
+                  IfFail: [|:err|   s closeIfFail: [].  ^ errBlk value: 'bind failed: ', err].
+
+            s listenBacklog: 5  
+                     IfFail: [|:e|   s closeIfFail: [].  ^ errBlk value: 'listen failed: ', e].
+
+            s).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openUnixListenerOnPath: path = ( |
+            | 
+            openUnixListenerOnPath: path IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fComment: Listens on a Unix domain socket at path. Binding makes a
+file that outlives the socket, so one left behind by a listener
+that has gone is removed first. Remove the file (os unlink:) after
+closing the listener.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openUnixListenerOnPath: path IfFail: errBlk = ( |
+             a.
+             s.
+            | 
+            a: sockaddrForUnixPath: path IfFail: [|:e| ^ errBlk value: e].
+
+            removeStaleUnixSocket: path.
+
+            s: socketDomain: socketConstants pf_unix Type: socketConstants sock_stream Protocol: 0
+               IfFail: [|:e| ^ errBlk value: 'socket failed: ', e].
+
+            s bindSockAddr: a
+                  IfFail: [|:err|   s closeIfFail: [].  ^ errBlk value: 'bind failed: ', err].
+
+            s listenBacklog: 5  
+                     IfFail: [|:e|   s closeIfFail: [].  ^ errBlk value: 'listen failed: ', e].
+
+            s).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openUnixPath: path = ( |
+            | 
+            openUnixPath: path IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fComment: Connects to the Unix domain socket at path.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openUnixPath: path IfFail: errBlk = ( |
+             a.
+             s.
+            | 
+            a: sockaddrForUnixPath: path IfFail: [|:e| ^ errBlk value: e].
+
+            s: socketDomain: socketConstants pf_unix Type: socketConstants sock_stream Protocol: 0
+               IfFail: [|:e| ^ errBlk value: 'socket failed: ', e].
+
+            s connectSockAddr: a
+               IfFail: [|:e|  s closeIfFail: [].   ^ errBlk value: 'connect failed: ', e].
+
+            s).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openVsockCID: cid Port: port = ( |
+            | 
+            openVsockCID: cid Port: port IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fComment: Connects to a vsock port. For a guest reaching its host the
+CID is socketConstants vmaddr_cid_host.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openVsockCID: cid Port: port IfFail: errBlk = ( |
+             a.
+             s.
+            | 
+            a: sockaddrForVsockCID: cid Port: port IfFail: [|:e| ^ errBlk value: e].
+
+            s: socketDomain: socketConstants pf_vsock Type: socketConstants sock_stream Protocol: 0
+               IfFail: [|:e| ^ errBlk value: 'socket failed: ', e].
+            s ioPollInterval: vsockPollInterval.
+
+            s connectSockAddr: a
+               IfFail: [|:e|  s closeIfFail: [].   ^ errBlk value: 'connect failed: ', e].
+
+            s).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openVsockListenerOnPort: port = ( |
+            | 
+            openVsockListenerOnPort: port IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fComment: Listens on a vsock port, on every CID this machine has. A
+port of -1 (vmaddr_port_any) lets the kernel choose; socketAddress
+then tells which.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openVsockListenerOnPort: port IfFail: errBlk = ( |
+             a.
+             s.
+            | 
+            a: sockaddrForVsockCID: -1 "vmaddr_cid_any" Port: port
+                            IfFail: [|:e| ^ errBlk value: e].
+
+            s: socketDomain: socketConstants pf_vsock Type: socketConstants sock_stream Protocol: 0
+               IfFail: [|:e| ^ errBlk value: 'socket failed: ', e].
+            s ioPollInterval: vsockPollInterval.
+
+            s bindSockAddr: a
                   IfFail: [|:err|   s closeIfFail: [].  ^ errBlk value: 'bind failed: ', err].
 
             s listenBacklog: 5  
@@ -4023,6 +4272,38 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fComment: Answers who is at the other end of a Unix domain socket: an
+object with uid, gid and pid slots.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         peerCredentialsIfFail: errBlk = ( |
+             buf.
+             c.
+             n.
+            | 
+            "struct xucred: version, uid, short ngroups, gid_t groups[16]"
+            buf: byteVector copySize: 128 FillingWith: 0.
+            n: getsockoptLevel: socketConstants sol_local
+                       OptName: socketConstants local_peercred
+                          Into: buf
+                        IfFail: [|:e| ^ errBlk value: e].
+            n < 16 ifTrue: [^ errBlk value: 'the credentials are too short'].
+            c: peerCredentialsProto copy.
+            c uid: uint32At: 4 In: buf.
+            0 < (buf cIntSize: 16 Signed: true At: 8) ifTrue: [
+                c gid: uint32At: 12 In: buf].
+            c pid: peerPidIfAbsent: nil.
+            c).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fComment: local_peercred does not tell the process.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         peerPidIfAbsent: blk = ( |
+            | 
+            blk value).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> () From: ( | {
          'Comment: Set asynchronous I/O and notification via SIGIO\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          setAsyncIfFail: failBlock = ( |
@@ -4056,6 +4337,37 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: A socket address starts with its length and its family,
+one byte each.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddr: addr SetFamily: family = ( |
+            | 
+            addr at: 0 Put: (addr size min: 255).
+            addr at: 1 Put: family.
+            addr).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrFamilyOf: addr = ( |
+            | 
+            addr byteAt: 1).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrUnixPathMax = 104.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: The size of a struct sockaddr_vm.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrVsockSize = 12.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          socketConstants = bootstrap setObjectAnnotationOf: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( |
@@ -4065,9 +4377,34 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
+         'Category: address families\x7fComment: The same on Linux and macOS.\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         af_vsock = 40.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          bsdAndSolarisShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         local_peercred = 1.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fComment: macOS only.\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         local_peerpid = 2.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
+         'Category: protocol familes (same as address for now)\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         pf_vsock = ( |
+            | af_vsock).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
@@ -4098,6 +4435,43 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
          'Category: socket types\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
          sock_stream = 1.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fComment: The level of the local_ options of Unix domain sockets.\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         sol_local = 0.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
+         'Category: vsock\x7fComment: Stands for 16rFFFFFFFF, which is not a small integer
+on the 32 bit VM. sockaddrForVsockCID:Port: takes -1 to mean it.\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         vmaddr_cid_any = -1.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
+         'Category: vsock\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         vmaddr_cid_host = 2.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
+         'Category: vsock\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         vmaddr_cid_hypervisor = 0.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
+         'Category: vsock\x7fComment: Loopback. Linux only.\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         vmaddr_cid_local = 1.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
+         'Category: vsock\x7fComment: See vmaddr_cid_any.\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         vmaddr_port_any = -1.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> () From: ( | {
@@ -4284,6 +4658,29 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fComment: Answers who is at the other end of a Unix domain socket: an
+object with uid, gid and pid slots. The pid is nil.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         peerCredentialsIfFail: errBlk = ( |
+             buf.
+             c.
+             n.
+            | 
+            "struct xucred: version, uid, short ngroups, gid_t groups[16]"
+            buf: byteVector copySize: 128 FillingWith: 0.
+            n: getsockoptLevel: socketConstants sol_local
+                       OptName: socketConstants local_peercred
+                          Into: buf
+                        IfFail: [|:e| ^ errBlk value: e].
+            n < 16 ifTrue: [^ errBlk value: 'the credentials are too short'].
+            c: peerCredentialsProto copy.
+            c uid: uint32At: 4 In: buf.
+            0 < (buf cIntSize: 16 Signed: true At: 8) ifTrue: [
+                c gid: uint32At: 12 In: buf].
+            c).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> () From: ( | {
          'Comment: Set asynchronous I/O and notification via SIGIO\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          setAsyncIfFail: failBlock = ( |
@@ -4318,6 +4715,37 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: A socket address starts with its length and its family,
+one byte each.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddr: addr SetFamily: family = ( |
+            | 
+            addr at: 0 Put: (addr size min: 255).
+            addr at: 1 Put: family.
+            addr).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrFamilyOf: addr = ( |
+            | 
+            addr byteAt: 1).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrUnixPathMax = 104.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Zero: there are no vsock sockets here.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrVsockSize = 0.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          socketConstants = bootstrap setObjectAnnotationOf: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> 'socketConstants' -> () From: ( |
@@ -4330,6 +4758,12 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          bsdAndSolarisShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         local_peercred = 1.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> 'socketConstants' -> () From: ( | {
@@ -4360,6 +4794,12 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
          'Category: socket types\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
          sock_stream = 1.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fComment: The level of the local_ options of Unix domain sockets.\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         sol_local = 0.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> () From: ( | {
@@ -5122,6 +5562,29 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fComment: Answers who is at the other end of a Unix domain socket: an
+object with uid, gid and pid slots.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         peerCredentialsIfFail: errBlk = ( |
+             buf.
+             c.
+             n.
+            | 
+            "struct ucred: pid, uid, gid"
+            buf: byteVector copySize: 12 FillingWith: 0.
+            n: getsockoptLevel: socketConstants sol_socket
+                       OptName: socketConstants so_peercred
+                          Into: buf
+                        IfFail: [|:e| ^ errBlk value: e].
+            n < 12 ifTrue: [^ errBlk value: 'the credentials are too short'].
+            c: peerCredentialsProto copy.
+            c pid: buf cIntSize: 32 Signed: true At: 0.
+            c uid: uint32At: 4 In: buf.
+            c gid: uint32At: 8 In: buf.
+            c).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> () From: ( | {
          'Comment: Set asynchronous I/O and notification via SIGIO\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          setAsyncIfFail: failBlock = ( |
@@ -5156,6 +5619,36 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: A socket address starts with its family, as two bytes in
+the byte order of the machine.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddr: addr SetFamily: family = ( |
+            | 
+            addr cIntSize: 16 Signed: false At: 0 Put: family.
+            addr).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrFamilyOf: addr = ( |
+            | 
+            addr cIntSize: 16 Signed: false At: 0).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrUnixPathMax = 108.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: The size of a struct sockaddr_vm.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrVsockSize = 16.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          socketConstants = bootstrap setObjectAnnotationOf: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( |
@@ -5168,6 +5661,78 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          bsdShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         so_acceptconn = 30.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         so_broadcast = 6.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         so_debug = 1.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         so_dontroute = 5.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         so_error = 4.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         so_keepalive = 9.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         so_linger = 13.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         so_oobinline = 10.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         so_peercred = 17.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         so_reuseaddr = 2.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         so_type = 3.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         sol_socket = 1.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> () From: ( | {
@@ -5192,6 +5757,16 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
          'ModuleInfo: Module: unix InitialContents: FollowSlot'
         
          parent* = bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'macOS_X' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         peerPidIfAbsent: blk = ( |
+            | 
+            getsockoptIntLevel: socketConstants sol_local
+                       OptName: socketConstants local_peerpid
+                        IfFail: [blk value]).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'macOS_X' -> () From: ( | {
@@ -5394,6 +5969,29 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fComment: Answers who is at the other end of a Unix domain socket: an
+object with uid, gid and pid slots.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         peerCredentialsIfFail: errBlk = ( |
+             buf.
+             c.
+             n.
+            | 
+            "struct unpcbid: pid, euid, egid"
+            buf: byteVector copySize: 12 FillingWith: 0.
+            n: getsockoptLevel: socketConstants sol_local
+                       OptName: socketConstants local_peereid
+                          Into: buf
+                        IfFail: [|:e| ^ errBlk value: e].
+            n < 12 ifTrue: [^ errBlk value: 'the credentials are too short'].
+            c: peerCredentialsProto copy.
+            c pid: buf cIntSize: 32 Signed: true At: 0.
+            c uid: uint32At: 4 In: buf.
+            c gid: uint32At: 8 In: buf.
+            c).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> () From: ( | {
          'Comment: Set asynchronous I/O and notification via SIGIO\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          setAsyncIfFail: failBlock = ( |
@@ -5428,6 +6026,37 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: A socket address starts with its length and its family,
+one byte each.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddr: addr SetFamily: family = ( |
+            | 
+            addr at: 0 Put: (addr size min: 255).
+            addr at: 1 Put: family.
+            addr).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrFamilyOf: addr = ( |
+            | 
+            addr byteAt: 1).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrUnixPathMax = 104.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Zero: there are no vsock sockets here.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrVsockSize = 0.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          socketConstants = bootstrap setObjectAnnotationOf: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> 'socketConstants' -> () From: ( |
@@ -5440,6 +6069,12 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          bsdAndSolarisShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         local_peereid = 3.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> 'socketConstants' -> () From: ( | {
@@ -5470,6 +6105,12 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
          'Category: socket types\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
          sock_stream = 1.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fComment: The level of the local_ options of Unix domain sockets.\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         sol_local = 0.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> () From: ( | {
@@ -5848,6 +6489,14 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fComment: Solaris has getpeerucred(), which is not a socket option.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         peerCredentialsIfFail: errBlk = ( |
+            | 
+            errBlk value: 'peer credentials are not supported on this platform').
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> () From: ( | {
          'Comment: Set asynchronous I/O and notification via SIGIO\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          setAsyncIfFail: failBlock = ( |
@@ -5872,6 +6521,36 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
             IfFail: [].
 
             self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: A socket address starts with its family, as two bytes in
+the byte order of the machine.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddr: addr SetFamily: family = ( |
+            | 
+            addr cIntSize: 16 Signed: false At: 0 Put: family.
+            addr).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrFamilyOf: addr = ( |
+            | 
+            addr cIntSize: 16 Signed: false At: 0).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrUnixPathMax = 108.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Zero: there are no vsock sockets here.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrVsockSize = 0.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> () From: ( | {
@@ -5940,6 +6619,98 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         peerAddress = ( |
+            | 
+            peerAddressIfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Answers the address of the socket at the other end, as a byte vector.
+Use decodeSockAddr:Into: to take it apart.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         peerAddressIfFail: errBlk = ( |
+             buf.
+             n.
+            | 
+            buf: byteVector copySize: sockaddrMaxSize FillingWith: 0.
+            n: basicGetPeerNameInto: buf IfFail: [|:e| ^ errBlk value: e].
+            buf copySize: n).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         peerCredentials = ( |
+            | 
+            peerCredentialsIfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         peerCredentialsProto = bootstrap setObjectAnnotationOf: bootstrap stub -> 'traits' -> 'unixFile' -> 'peerCredentialsProto' -> () From: ( |
+             {} = 'Comment: Who is at the other end of a Unix domain socket, as answered
+by peerCredentialsIfFail:. A slot is nil where the operating
+system does not tell.\x7fModuleInfo: Creator: traits unixFile peerCredentialsProto.
+'.
+            | ) .
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'peerCredentialsProto' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         gid <- bootstrap stub -> 'globals' -> 'nil' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'peerCredentialsProto' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         parent* = bootstrap stub -> 'traits' -> 'clonable' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'peerCredentialsProto' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         pid <- bootstrap stub -> 'globals' -> 'nil' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'peerCredentialsProto' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         uid <- bootstrap stub -> 'globals' -> 'nil' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fComment: Removes the file at path if it is a socket that nothing is
+listening on. A socket that accepts a connection is in use and
+is left alone, as is any other kind of file. Finding out takes
+a connection, which a live listener will see open and close.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         removeStaleUnixSocket: path = ( |
+             a.
+             isSocket.
+             s.
+             st.
+            | 
+            0 = (path byteAt: 0) ifTrue: [^ self]. "abstract name: no file"
+            st: os stat: path IfFail: [^ self].
+            isSocket: st s_issock.
+            st delete.
+            isSocket ifFalse: [^ self].
+            a: sockaddrForUnixPath: path IfFail: [^ self].
+            s: socketDomain: socketConstants pf_unix Type: socketConstants sock_stream Protocol: 0
+               IfFail: [^ self].
+            s connectSockAddr: a IfFail: [|:e|
+                s closeIfFail: [].
+                'ECONNREFUSED' = e ifTrue: [os unlink: path IfFail: []].
+                ^ self].
+            s closeIfFail: [].
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: asyncIO\x7fModuleInfo: Module: unix InitialContents: InitializeToExpression: (vector copySize: 64)\x7fVisibility: private'
         
          selectVec = vector copySize: 64.
@@ -5957,6 +6728,121 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: address is four bytes, as answered by os hostAddressesForName:.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         sockaddrForInetAddress: address Port: port = ( |
+             a.
+            | 
+            a: sockaddrSize: 16 Family: socketConstants af_inet.
+            a bigEndianIntSize: 16 Signed: false At: 2 Put: port.
+            4 do: [|:i| a at: 4 + i Put: (address byteAt: i)].
+            a).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         sockaddrForUnixPath: path = ( |
+            | 
+            sockaddrForUnixPath: path IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: The address is exactly as long as the path, with no
+NUL after it, so that a Linux abstract name (a path that starts
+with a NUL) keeps its length.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         sockaddrForUnixPath: path IfFail: errBlk = ( |
+             a.
+            | 
+            path isEmpty ifTrue: [^ errBlk value: 'the socket path is empty'].
+            path size > sockaddrUnixPathMax ifTrue: [
+                ^ errBlk value: 'the socket path is longer than ',
+                                sockaddrUnixPathMax printString, ' bytes'].
+            a: sockaddrSize: 2 + path size Family: socketConstants af_unix.
+            path size do: [|:i| a at: 2 + i Put: (path byteAt: i)].
+            a).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         sockaddrForVsockCID: cid Port: port = ( |
+            | 
+            sockaddrForVsockCID: cid Port: port IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Either argument may be -1 (vmaddr_cid_any, vmaddr_port_any)
+to mean any.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         sockaddrForVsockCID: cid Port: port IfFail: errBlk = ( |
+             a.
+            | 
+            0 = sockaddrVsockSize ifTrue: [
+                ^ errBlk value: 'vsock is not supported on this platform'].
+            a: sockaddrSize: sockaddrVsockSize Family: socketConstants af_vsock.
+            uint32At: 4 In: a Put: port IfFail: [|:e| ^ errBlk value: 'port: ', e].
+            uint32At: 8 In: a Put: cid  IfFail: [|:e| ^ errBlk value: 'CID: ',  e].
+            a).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: The size of a struct sockaddr_storage.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrMaxSize = 128.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrSize: n Family: family = ( |
+            | 
+            sockaddr: (byteVector copySize: n FillingWith: 0) SetFamily: family).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         sockaddrUnixPathOf: addr = ( |
+             end.
+            | 
+            end: addr size.
+            end <= 2 ifTrue: [^ ''].
+            0 = (addr byteAt: 2) ifTrue: [
+                "Either a Linux abstract name, which starts with a NUL and
+                 keeps every byte, or no name at all, which is all NULs."
+                3 upTo: end Do: [|:i|
+                    0 != (addr byteAt: i) ifTrue: [^ (addr copyFrom: 2 UpTo: end) asString]].
+                ^ ''].
+            "The kernel may count a NUL after the path."
+            3 upTo: end Do: [|:i|
+                0 = (addr byteAt: i) ifTrue: [^ (addr copyFrom: 2 UpTo: i) asString]].
+            (addr copyFrom: 2 UpTo: end) asString).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         socketAddress = ( |
+            | 
+            socketAddressIfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Answers the address this socket is bound to, as a byte vector.
+Use decodeSockAddr:Into: to take it apart.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         socketAddressIfFail: errBlk = ( |
+             buf.
+             n.
+            | 
+            buf: byteVector copySize: sockaddrMaxSize FillingWith: 0.
+            n: basicGetSockNameInto: buf IfFail: [|:e| ^ errBlk value: e].
+            buf copySize: n).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: file naming\x7fComment: Come up with a unique temporary file name.
 -- Ungar, 2/20/95\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
@@ -5964,6 +6850,52 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
             | 
             "come up with a fairly unique file name"
             '/tmp/Self_temporary_file_', (time current msec printString)).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: C types\x7fComment: Reads an unsigned 32 bit integer in the byte order of the
+machine. It is read as two halves because on the 32 bit VM
+cIntSize:Signed:At: fails for a value that is not a small integer.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         uint32At: i In: bv = ( |
+             a.
+             b.
+            | 
+            a: bv cIntSize: 16 Signed: false At: i.
+            b: bv cIntSize: 16 Signed: false At: i + 2.
+            hostIsBigEndian ifTrue: [(a * 65536) + b]
+                             False: [(b * 65536) + a]).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: C types\x7fComment: Stores an unsigned 32 bit integer in the byte order of the
+machine; -1 stores all ones. See uint32At:In:.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         uint32At: i In: bv Put: n IfFail: errBlk = ( |
+             hi.
+             lo.
+            | 
+            -1 = n ifTrue: [hi: 65535. lo: 65535] False: [
+                (n < 0) || [n >= (65536 * 65536)] ifTrue: [
+                    ^ errBlk value: n printString, ' does not fit in 32 bits'].
+                hi: (n / 65536) asSmallInteger.
+                lo: (n % 65536) asSmallInteger].
+            hostIsBigEndian ifTrue: [
+                bv cIntSize: 16 Signed: false At: i     Put: hi.
+                bv cIntSize: 16 Signed: false At: i + 2 Put: lo.
+            ] False: [
+                bv cIntSize: 16 Signed: false At: i     Put: lo.
+                bv cIntSize: 16 Signed: false At: i + 2 Put: hi.
+            ].
+            bv).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: asyncIO\x7fComment: On Linux a vsock socket raises no SIGIO when the other end
+closes, so a process blocked on one looks again this often
+(in milliseconds) and so finds the end of file.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         vsockPollInterval = 1000.
         } | ) 
 
 

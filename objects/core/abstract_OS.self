@@ -521,6 +521,14 @@ SlotsToOmit: comment directory fileInTimeString myComment postFileIn revision su
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'abstractFile' -> () From: ( | {
+         'Category: asyncIO\x7fComment: How long, in milliseconds, a process blocked on this file waits
+before it tries again without having been told to. Zero means
+for ever, which is right when every change raises a SIGIO.\x7fModuleInfo: Module: abstract_OS InitialContents: FollowSlot\x7fVisibility: public'
+        
+         ioPollInterval = 0.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'abstractFile' -> () From: ( | {
          'Category: file status\x7fModuleInfo: Module: abstract_OS InitialContents: FollowSlot\x7fVisibility: public'
         
          ioctl: req = ( |
@@ -1009,10 +1017,15 @@ be no other access; e.g., in stdin preemptReadLine\x7fModuleInfo: Module: abstra
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'abstractFile' -> () From: ( | {
-         'Category: asyncIO\x7fModuleInfo: Module: abstract_OS InitialContents: FollowSlot\x7fVisibility: public'
+         'Category: asyncIO\x7fComment: Waits until the scheduler has found the file ready, which it
+looks for when a SIGIO arrives. A file that has an ioPollInterval
+waits no longer than that, so that its caller tries again.\x7fModuleInfo: Module: abstract_OS InitialContents: FollowSlot\x7fVisibility: public'
         
          suspendForIO = ( |
-            | fileTableEntry wait.  self).
+            | 
+            0 = ioPollInterval ifTrue: [fileTableEntry wait]
+                                False: [fileTableEntry waitTimeOut: ioPollInterval].
+            self).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'abstractFile' -> () From: ( | {

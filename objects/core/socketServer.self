@@ -154,9 +154,8 @@ of this object, with the stdio slot properly initialized.\x7fModuleInfo: Creator
          startSilently = ( |
              port = 1275.
             | 
-            continue: true.
             serverSocket closeIfFail: [].
-            serverSocket:
+            startSilentlyOn: (
               os_file
                 openTCPListenerOnPort: port      "HARDWIRED!"
                 IfFail: [|:e|
@@ -169,7 +168,20 @@ of this object, with the stdio slot properly initialized.\x7fModuleInfo: Creator
                                 'If you wish to start it, kill the other one off and\n',
                                 'evaluate "socketServer start"'.
                               ^self]
-                      False: [^error: 'Couldn\'t start self server: ', e]].
+                      False: [^error: 'Couldn\'t start self server: ', e]])).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'socketServer' -> () From: ( | {
+         'Comment: Serves on a socket that is already listening, of any
+family: for instance os_file openUnixListenerOnPath: \'/tmp/self.sock\'.
+The same warning applies as for start: whoever can connect can
+evaluate anything.\x7fModuleInfo: Module: socketServer InitialContents: FollowSlot\x7fVisibility: public'
+        
+         startSilentlyOn: listener = ( |
+            | 
+            continue: true.
+            serverSocket closeIfFail: [].
+            serverSocket: listener.
             'Server started.' printLine.
             [continue] whileTrue: [| io <- unixGlobals os_file. |
             serverSocket initialize: 'server socket'.
