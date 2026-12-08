@@ -2256,6 +2256,7 @@ frame conversion of all frames.\x7fModuleInfo: Module: tests InitialContents: Fo
             sharedQueueTests.
              orderedDictionaryTests.
              monitorTest.
+             socketTest.
              mirrorLookupTests.
             deltablueTest.
 
@@ -2340,6 +2341,7 @@ frame conversion of all frames.\x7fModuleInfo: Module: tests InitialContents: Fo
              sharedQueueTests.
              orderedDictionaryTests.
              monitorTest.
+             socketTest.
              mirrorLookupTests.
              browse unitTests run.
              deltablueTest.
@@ -2632,6 +2634,68 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
             check: [ f _WriteSnapshot ] Against: f 
                 Named: '\'test_snap\' _WriteSnapshot'.
             os unlink: f IfFail: [warning: 'could not unlink test_snap'].
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'tests' -> () From: ( | {
+         'Category: core\x7fCategory: sockets\x7fModuleInfo: Module: tests InitialContents: FollowSlot\x7fVisibility: public'
+        
+         socketTest = ( |
+             a.
+             c.
+             f.
+             l.
+             path.
+             pc.
+             s.
+            | 
+            'Testing sockets...' printLine.
+            f: os_file.
+            path: '/tmp/Self_socket_test_', os getpid printString.
+
+            a: f sockaddrForUnixPath: path.
+            check: [f decodeSockAddr: a Into: [|:family. :port. :addr| addr]]
+            Against: [path]
+            Named: 'unix socket address round trip'.
+
+            a: f sockaddrForInetAddress: f inetConstants in_addr_any Port: 1275.
+            check: [f decodeSockAddr: a Into: [|:family. :port. :addr| port]]
+            Against: [1275]
+            Named: 'inet socket address round trip'.
+
+            a: byteVector copySize: 4 FillingWith: 0.
+            f uint32At: 0 In: a Put: -1 IfFail: [|:e| error: e].
+            check: [f uint32At: 0 In: a]
+            Against: [(65536 * 65536) - 1]
+            Named: 'unsigned 32 bit round trip'.
+
+            l: f openUnixListenerOnPath: path.
+            c: f openUnixPath: path.
+            s: l acceptConnection.
+
+            c writeLine: 'ping'.
+            check: [s readLine] Against: ['ping'] Named: 'unix socket, client to server'.
+            s writeLine: 'pong'.
+            check: [c readLine] Against: ['pong'] Named: 'unix socket, server to client'.
+
+            check: [c decodeSockAddr: c peerAddress Into: [|:family. :port. :addr| addr]]
+            Against: [path]
+            Named: 'unix socket peer address'.
+
+            check: [c getsockoptIntLevel: c socketConstants sol_socket
+                                 OptName: c socketConstants so_type]
+            Against: [c socketConstants sock_stream]
+            Named: 'getsockopt so_type'.
+
+            "Both ends are this process. Not every system tells the pid."
+            pc: c peerCredentialsIfFail: [nil].
+            (pc isNotNil && [pc pid isNotNil]) ifTrue: [
+                check: [pc pid] Against: [os getpid] Named: 'unix socket peer credentials'].
+
+            c close.
+            s close.
+            l close.
+            os unlink: path IfFail: [].
             self).
         } | ) 
 
