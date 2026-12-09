@@ -14,6 +14,7 @@
 
 # include <sys/types.h>
 # include <sys/socket.h>
+# include <string.h>
 
 #ifdef DYNAMIC
 VERIFYCHECKSUM
@@ -57,6 +58,36 @@ int getsockopt_wrap(int fd, int level, int optname, char* buf, int buf_len) {
   socklen_t len = (socklen_t)buf_len;
   if (getsockopt(fd, level, optname, buf, &len) == -1)  return -1;
   return bytes_written(len, buf_len);
+}
+
+
+int sendto_sockaddr_wrap(int fd, char* buf, int buf_len, int flags,
+                         char* addr, int addr_len) {
+  return (int)sendto(fd, buf, (size_t)buf_len, flags,
+                     (struct sockaddr*)addr, (socklen_t)addr_len);
+}
+
+
+// Answers the number of bytes received. The address of the sender goes
+// into addr_buf after a first byte which gives its length, because the
+// length cannot be told from the bytes on every platform. The length is
+// zero when the sender has no address.
+
+int recvfrom_sockaddr_wrap(int fd, char* buf, int buf_len, int flags,
+                           char* addr_buf, int addr_buf_len) {
+  struct sockaddr_storage from;
+  socklen_t len = sizeof(from);
+  memset(&from, 0, sizeof(from));
+  ssize_t n = recvfrom(fd, buf, (size_t)buf_len, flags,
+                       (struct sockaddr*)&from, &len);
+  if (n == -1)  return -1;
+  if (addr_buf_len < 1)  return (int)n;
+  if (len > sizeof(from))                   len = sizeof(from);
+  if (len > (socklen_t)(addr_buf_len - 1))  len = (socklen_t)(addr_buf_len - 1);
+  if (len > 255)                            len = 255;
+  addr_buf[0] = (char)len;
+  memcpy(addr_buf + 1, &from, len);
+  return (int)n;
 }
 
 

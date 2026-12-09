@@ -34,4 +34,21 @@ traits: traits unixFile
                                        OptName: int \
                                           Into: bv_len char* = \
                                  int_or_errno -1 call getsockopt_wrap
+
+ visibility: privateSlot
+  proxy_null int UnixFile_seal basicShutdown: int = \
+                                 int_or_errno -1 call shutdown
+
+  -- Datagrams. The receiver answers the number of bytes received and
+  -- writes the address of the sender after a first byte giving its length.
+
+  proxy_null int UnixFile_seal basicSend: cbv_len char* \
+                                   Flags: int \
+                                      To: cbv_len char* = \
+                                 int_or_errno -1 call sendto_sockaddr_wrap
+
+  proxy_null int UnixFile_seal basicReceiveInto: bv_len char* \
+                                          Flags: int \
+                                       FromInto: bv_len char* = \
+                                 int_or_errno -1 call recvfrom_sockaddr_wrap
 '
