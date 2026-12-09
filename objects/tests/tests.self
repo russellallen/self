@@ -2644,6 +2644,7 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
              a.
              c.
              f.
+             info.
              l.
              path.
              pc.
@@ -2673,7 +2674,10 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
 
             l: f openUnixListenerOnPath: path.
             c: f openUnixPath: path.
-            s: l acceptConnection.
+            s: l acceptConnectionInfo: [|:port. :family. :addr| info: family & port & addr].
+            check: [info asVector]
+            Against: [(f socketConstants af_unix & 0 & '') asVector]
+            Named: 'unix socket accept, peer without an address'.
 
             c writeLine: 'ping'.
             check: [s readLine] Against: ['ping'] Named: 'unix socket, client to server'.
@@ -2707,6 +2711,23 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
             s close.
             l close.
             os unlink: path IfFail: [].
+
+            "A TCP accept tells the address and port the client connected from."
+            l: f openTCPListenerOnPort: 0.
+            c: f socketDomain: f socketConstants pf_inet Type: f socketConstants sock_stream Protocol: 0
+                       IfFail: [|:e| error: e].
+            c connectSockAddr: (f sockaddrForInetAddress: (127 & 0 & 0 & 1) asVector asByteVector
+                                                   Port: (f decodeSockAddr: l socketAddress
+                                                                      Into: [|:family. :port. :addr| port])).
+            s: l acceptConnectionInfo: [|:port. :family. :addr| info: family & port & addr].
+            check: [info asVector]
+            Against: [(f socketConstants af_inet
+                       & (f decodeSockAddr: c socketAddress Into: [|:family. :port. :addr| port])
+                       & (127 & 0 & 0 & 1) asVector asByteVector) asVector]
+            Named: 'tcp accept, peer address and port'.
+            c close.
+            s close.
+            l close.
 
             u1: f openUDPOnPort: 0.
             u2: f openUDPOnPort: 0.
