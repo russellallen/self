@@ -2648,6 +2648,8 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
              path.
              pc.
              s.
+             u1.
+             u2.
             | 
             'Testing sockets...' printLine.
             f: os_file.
@@ -2692,10 +2694,36 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
             (pc isNotNil && [pc pid isNotNil]) ifTrue: [
                 check: [pc pid] Against: [os getpid] Named: 'unix socket peer credentials'].
 
+            "After the client says it will write no more, the server reads
+             end of file but can still answer."
+            c shutdownWriting.
+            check: [s readLineIfFail: ['end of file']]
+            Against: ['end of file']
+            Named: 'socket half close, end of file'.
+            s writeLine: 'still open'.
+            check: [c readLine] Against: ['still open'] Named: 'socket half close, other direction'.
+
             c close.
             s close.
             l close.
             os unlink: path IfFail: [].
+
+            u1: f openUDPOnPort: 0.
+            u2: f openUDPOnPort: 0.
+            a: f sockaddrForInetAddress: (127 & 0 & 0 & 1) asVector asByteVector
+                                   Port: (f decodeSockAddr: u2 socketAddress
+                                                      Into: [|:family. :port. :addr| port]).
+            u1 sendDatagram: 'ping' To: a.
+            check: [u2 receiveDatagramMax: 100 Into: [|:bytes. :from|
+                        u2 sendDatagram: 'pong' To: from.
+                        bytes asString]]
+            Against: ['ping']
+            Named: 'datagram, there'.
+            check: [u1 receiveDatagramMax: 100 Into: [|:bytes. :from| bytes asString]]
+            Against: ['pong']
+            Named: 'datagram, back to the address it came from'.
+            u1 close.
+            u2 close.
             self).
         } | ) 
 

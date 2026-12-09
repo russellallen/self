@@ -3773,6 +3773,32 @@ with a byte vector of the right size.\x7fModuleInfo: Module: unix InitialContent
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: opening\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
+         openUDPOnPort: port = ( |
+            | 
+            openUDPOnPort: port IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fComment: Opens a UDP socket bound to port on every address of this
+machine. A port of 0 lets the kernel choose, which suits a
+socket that only sends and hears replies; socketAddress then
+tells which. Use sendDatagram:To: and receiveDatagramMax:Into:.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openUDPOnPort: port IfFail: errBlk = ( |
+             s.
+            | 
+            s: socketDomain: socketConstants pf_inet Type: socketConstants sock_dgram Protocol: 0
+               IfFail: [|:e| ^ errBlk value: 'socket failed: ', e].
+
+            s bindSockAddr: (sockaddrForInetAddress: inetConstants in_addr_any Port: port)
+                  IfFail: [|:err|   s closeIfFail: [].  ^ errBlk value: 'bind failed: ', err].
+
+            s).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
          openUnixListenerOnPath: path = ( |
             | 
             openUnixListenerOnPath: path IfFail: raiseError).
@@ -6683,6 +6709,47 @@ system does not tell.\x7fModuleInfo: Creator: traits unixFile peerCredentialsPro
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: datagrams\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         receiveDatagramMax: max Into: blk = ( |
+            | 
+            receiveDatagramMax: max Into: blk IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: datagrams\x7fComment: Waits for one datagram, of which at most max bytes are kept,
+and answers the result of blk, which is given the bytes (a byte
+vector) and the address of the sender. Take the address apart
+with decodeSockAddr:Into:, or pass it to sendDatagram:To: to
+reply. It is empty if the sender has no address.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         receiveDatagramMax: max Into: blk IfFail: errBlk = ( |
+             buf.
+             err.
+             from.
+             n.
+            | 
+            buf:  byteVector copySize: max FillingWith: 0.
+            from: byteVector copySize: sockaddrMaxSize succ FillingWith: 0.
+            readSema protectNoNLR: [   "Don't call 'errBlk' while holding lock!"
+                [|:abort. :again|
+                  n: (basicReceiveInto: buf Flags: 0 FromInto: from IfFail: [|:e|
+                       ('NOERR'       = e) ||
+                       ['EINTR'       = e] ||
+                       ['EWOULDBLOCK' = e] ||
+                       ['EAGAIN'      = e] ifTrue: [suspendIfAsync. again value]
+                                            False: [err: e.         abort value].
+                  ]).
+                  abort value.   "Exit the loop successfully."
+                ] loopExitContinue.
+            ].
+            err ifNotNil: [^ errBlk value: err].
+            "The primitive puts the length of the address in the first byte."
+            blk value: (buf copySize: n)
+                 With: (from copyFrom: 1 UpTo: 1 + (from byteAt: 0))).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: opening\x7fComment: Removes the file at path if it is a socket that nothing is
 listening on. A socket that accepts a connection is in use and
 is left alone, as is any other kind of file. Finding out takes
@@ -6717,6 +6784,33 @@ a connection, which a live listener will see open and close.\x7fModuleInfo: Modu
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: datagrams\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         sendDatagram: bytes To: addr = ( |
+            | 
+            sendDatagram: bytes To: addr IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: datagrams\x7fComment: Sends bytes (a byte vector or string) as one datagram to a
+socket address of any family, made by one of the sockaddrFor...
+methods. Answers the number of bytes sent.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         sendDatagram: bytes To: addr IfFail: errBlk = ( |
+            | 
+            [| res |
+                res: basicSend: bytes Flags: 0 To: addr IfFail: [|:e|
+                    ('EINTR'  != e) &&
+                    ['EAGAIN' != e] && ['EWOULDBLOCK' != e] ifTrue: [
+                        ^ errBlk value: e.   "Real error."
+                    ].
+                    suspendIfAsync.   "Not real error. Just retry."
+                    -1].
+                -1 != res ifTrue: [^ res].
+            ] loop).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: asyncIO\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          setSyncIfFail: failBlock = ( |
@@ -6724,6 +6818,43 @@ a connection, which a live listener will see open and close.\x7fModuleInfo: Modu
             fcntl: fcntls f_setfl 
              With: 0
             IfFail: [|:e| ^ failBlock value: e].
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: shutting down\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         shutdownReading = ( |
+            | 
+            shutdownReadingIfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: shutting down\x7fComment: Says that this end will read no more. The socket stays open
+for writing, and still has to be closed.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         shutdownReadingIfFail: errBlk = ( |
+            | 
+            basicShutdown: 0 IfFail: [|:e| ^ errBlk value: e].
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: shutting down\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         shutdownWriting = ( |
+            | 
+            shutdownWritingIfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: shutting down\x7fComment: Says that this end will write no more, so that the other end
+reads end of file. The socket stays open for reading, and still
+has to be closed.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         shutdownWritingIfFail: errBlk = ( |
+            | 
+            basicShutdown: 1 IfFail: [|:e| ^ errBlk value: e].
             self).
         } | ) 
 
