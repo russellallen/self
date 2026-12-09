@@ -70,8 +70,8 @@ VM:
   the git revision it was built from. `about vmBuildID` answers it
 * New Unix primitives for rename, mkdir, rmdir, access, gethostid and ioctl
 * New socket primitives which take a socket address as a byte vector, and so work for any
-  address family: bind, connect, getsockname, getpeername and getsockopt. The TCP primitives
-  are unchanged
+  address family: bind, connect, getsockname, getpeername, getsockopt, sendto and recvfrom.
+  New primitive for shutdown. The TCP primitives are unchanged
 * Thanks to nbuwe, the 32-bit VM can be built with a bundled phkmalloc (`-DSELF_PHKMALLOC=ON`),
   and builds again on SPARC
 * New GitHub Actions workflow builds both VMs, runs the automatic tests and publishes releases
@@ -104,6 +104,11 @@ Objects:
 * Sockets answer `socketAddress` and `peerAddress`, which `os_file decodeSockAddr:Into:`
   takes apart, and `getsockoptIntLevel:OptName:`. On a Unix domain socket `peerCredentials`
   answers the user, group and process at the other end; FreeBSD gives no process
+* Datagram sockets: `os_file openUDPOnPort:` opens a UDP socket, `sendDatagram:To:` sends to a
+  socket address of any family and `receiveDatagramMax:Into:` receives one with the address
+  of its sender
+* A socket can be closed in one direction with `shutdownWriting` or `shutdownReading`, so that
+  a client can say it has finished sending and still read the reply
 * New `tests frameworks ci` for running the Self level tests from CI
 * Thanks to nbuwe, assorted improvements to the `xlib` objects
 
@@ -114,6 +119,8 @@ Fixes:
 * Thanks to nbuwe, fix moving points in the bezier demo
 * Writes interrupted by a signal are now retried, which makes writing on NetBSD and FreeBSD
   more robust
+* Reading from a file or socket in a world with no scheduler running no longer fails on NetBSD
+  and FreeBSD when a signal interrupts the read
 * Fix to a GC crash in the i386 SIC: the method prologue now clears all memory locals
 * Fix for recent clang optimising away tag bit checks on oops
 
