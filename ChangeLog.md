@@ -70,8 +70,8 @@ VM:
   the git revision it was built from. `about vmBuildID` answers it
 * New Unix primitives for rename, mkdir, rmdir, access, gethostid and ioctl
 * New socket primitives which take a socket address as a byte vector, and so work for any
-  address family: bind, connect, getsockname, getpeername, getsockopt, sendto and recvfrom.
-  New primitive for shutdown. The TCP primitives are unchanged
+  address family: bind, connect, accept, getsockname, getpeername, getsockopt, sendto and
+  recvfrom. New primitive for shutdown. The TCP primitives are unchanged
 * Thanks to nbuwe, the 32-bit VM can be built with a bundled phkmalloc (`-DSELF_PHKMALLOC=ON`),
   and builds again on SPARC
 * New GitHub Actions workflow builds both VMs, runs the automatic tests and publishes releases
@@ -104,6 +104,9 @@ Objects:
 * Sockets answer `socketAddress` and `peerAddress`, which `os_file decodeSockAddr:Into:`
   takes apart, and `getsockoptIntLevel:OptName:`. On a Unix domain socket `peerCredentials`
   answers the user, group and process at the other end; FreeBSD gives no process
+* `acceptConnectionSockAddr:` accepts a connection on a socket of any family and gives the
+  address of the peer. `acceptConnectionInfo:` now gives the right port and address for Unix
+  domain and vsock sockets as well as TCP
 * Datagram sockets: `os_file openUDPOnPort:` opens a UDP socket, `sendDatagram:To:` sends to a
   socket address of any family and `receiveDatagramMax:Into:` receives one with the address
   of its sender
