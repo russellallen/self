@@ -69,6 +69,9 @@ VM:
 * New primitive `_VMBuildID`, answering the string which identifies the VM's build, including
   the git revision it was built from. `about vmBuildID` answers it
 * New Unix primitives for rename, mkdir, rmdir, access, gethostid and ioctl
+* New socket primitives which take a socket address as a byte vector, and so work for any
+  address family: bind, connect, getsockname, getpeername and getsockopt. The TCP primitives
+  are unchanged
 * Thanks to nbuwe, the 32-bit VM can be built with a bundled phkmalloc (`-DSELF_PHKMALLOC=ON`),
   and builds again on SPARC
 * New GitHub Actions workflow builds both VMs, runs the automatic tests and publishes releases
@@ -92,6 +95,15 @@ Objects:
 * `about systemVersion` comparison now takes the year and point into account, where it only
   compared the release number, and puts a development version before its release
 * `paint` equality, hash and store string now include alpha
+* Unix domain sockets: `os_file openUnixPath:` connects to a path and
+  `os_file openUnixListenerOnPath:` listens on one, removing a socket file left behind by a
+  listener which has gone
+* vsock sockets, for talking between a virtual machine and its host, on Linux and macOS:
+  `os_file openVsockCID:Port:` and `os_file openVsockListenerOnPort:`. On Linux a reader can
+  take up to a second to see that the other end has closed
+* Sockets answer `socketAddress` and `peerAddress`, which `os_file decodeSockAddr:Into:`
+  takes apart, and `getsockoptIntLevel:OptName:`. On a Unix domain socket `peerCredentials`
+  answers the user, group and process at the other end; FreeBSD gives no process
 * New `tests frameworks ci` for running the Self level tests from CI
 * Thanks to nbuwe, assorted improvements to the `xlib` objects
 
