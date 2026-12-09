@@ -1019,10 +1019,14 @@ be no other access; e.g., in stdin preemptReadLine\x7fModuleInfo: Module: abstra
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'abstractFile' -> () From: ( | {
          'Category: asyncIO\x7fComment: Waits until the scheduler has found the file ready, which it
 looks for when a SIGIO arrives. A file that has an ioPollInterval
-waits no longer than that, so that its caller tries again.\x7fModuleInfo: Module: abstract_OS InitialContents: FollowSlot\x7fVisibility: public'
+waits no longer than that, so that its caller tries again. With
+no scheduler there is nothing to wait on, and the file blocks in
+the system call, so the caller just tries again: a blocking call
+comes back early when a signal interrupts it.\x7fModuleInfo: Module: abstract_OS InitialContents: FollowSlot\x7fVisibility: public'
         
          suspendForIO = ( |
             | 
+            process this isScheduled ifFalse: [^ self].
             0 = ioPollInterval ifTrue: [fileTableEntry wait]
                                 False: [fileTableEntry waitTimeOut: ioPollInterval].
             self).
