@@ -51,4 +51,11 @@ traits: traits unixFile
                                           Flags: int \
                                        FromInto: bv_len char* = \
                                  int_or_errno -1 call recvfrom_sockaddr_wrap
+
+  -- Accepts a connection and writes the address of the peer as the
+  -- datagram receiver does, after a first byte giving its length.
+
+  proxy_null int UnixFile_seal basicAcceptAddressInto: bv_len char* = \
+           proxy_or_errno int UnixFile_seal -1 {os_file deadCopy} \
+           call accept_sockaddr_wrap
 '

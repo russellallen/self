@@ -24,6 +24,10 @@ VERIFYCHECKSUM
 // (but unixPrims.hh cannot be included here without including other files)
 extern const char *UnixFile_seal;
 
+// also declared in unixPrims.hh: adds a descriptor to those the
+// scheduler's select looks at
+extern "C" void register_file_descriptor(int fd);
+
 
 int bind_sockaddr_wrap(int fd, char* addr, int addr_len) {
   return bind(fd, (struct sockaddr*)addr, (socklen_t)addr_len);
@@ -68,10 +72,22 @@ int sendto_sockaddr_wrap(int fd, char* buf, int buf_len, int flags,
 }
 
 
-// Answers the number of bytes received. The address of the sender goes
-// into addr_buf after a first byte which gives its length, because the
-// length cannot be told from the bytes on every platform. The length is
-// zero when the sender has no address.
+// The address of a peer goes into addr_buf after a first byte which
+// gives its length, because the length cannot be told from the bytes on
+// every platform. The length is zero when the peer has no address.
+
+static void put_peer_address(struct sockaddr_storage* from, socklen_t len,
+                             char* addr_buf, int addr_buf_len) {
+  if (addr_buf_len < 1)  return;
+  if (len > sizeof(*from))                  len = sizeof(*from);
+  if (len > (socklen_t)(addr_buf_len - 1))  len = (socklen_t)(addr_buf_len - 1);
+  if (len > 255)                            len = 255;
+  addr_buf[0] = (char)len;
+  memcpy(addr_buf + 1, from, len);
+}
+
+
+// Answers the number of bytes received.
 
 int recvfrom_sockaddr_wrap(int fd, char* buf, int buf_len, int flags,
                            char* addr_buf, int addr_buf_len) {
@@ -81,13 +97,22 @@ int recvfrom_sockaddr_wrap(int fd, char* buf, int buf_len, int flags,
   ssize_t n = recvfrom(fd, buf, (size_t)buf_len, flags,
                        (struct sockaddr*)&from, &len);
   if (n == -1)  return -1;
-  if (addr_buf_len < 1)  return (int)n;
-  if (len > sizeof(from))                   len = sizeof(from);
-  if (len > (socklen_t)(addr_buf_len - 1))  len = (socklen_t)(addr_buf_len - 1);
-  if (len > 255)                            len = 255;
-  addr_buf[0] = (char)len;
-  memcpy(addr_buf + 1, &from, len);
+  put_peer_address(&from, len, addr_buf, addr_buf_len);
   return (int)n;
+}
+
+
+// Answers the descriptor of the accepted connection.
+
+int accept_sockaddr_wrap(int fd, char* addr_buf, int addr_buf_len) {
+  struct sockaddr_storage from;
+  socklen_t len = sizeof(from);
+  memset(&from, 0, sizeof(from));
+  int result = accept(fd, (struct sockaddr*)&from, &len);
+  if (result == -1)  return -1;
+  register_file_descriptor(result);   // so that select will check it
+  put_peer_address(&from, len, addr_buf, addr_buf_len);
+  return result;
 }
 
 

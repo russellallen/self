@@ -202,6 +202,33 @@ traits unixFile _AddSlots: ( |
            ]] ).
 
 
+" Accepts a connection and writes the address of the peer as the  "
+
+" datagram receiver does, after a first byte giving its length.  "
+
+  basicAcceptAddressInto: t0  = (
+
+       basicAcceptAddressInto: t0 IfFail: 
+        [|:e| ^error: 'basicAcceptAddressInto: failed: ', e] ).
+
+  basicAcceptAddressInto: t0 IfFail: fb = (
+    |
+
+    |
+
+       _accept_sockaddr_wrapbasicAcceptAddressInto: t0 
+        ResultProxy: os_file deadCopy IfFail: 
+        
+      [|:e| ('badTypeError'   isPrefixOf: e)
+        ||  ['deadProxyError' isPrefixOf: e]
+           ifFalse: [^fb value: e] 
+              True: [
+                  ( reviveIfFail: [|:e| ^ fb value: e]) _accept_sockaddr_wrapbasicAcceptAddressInto: 
+                    t0 asVMByteVector ResultProxy: 
+                    os_file deadCopy IfFail: fb 
+           ]] ).
+
+
 	}
 | )
 

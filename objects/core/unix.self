@@ -3218,18 +3218,46 @@ SlotsToOmit: parent.
 Accept returns NOERR if there is no connetion yet.
 Before successful return, \'infoBlk\' is invoked with data about
 the accepted connection: the port number (an integer), 
-the family (an integer), and the address (a byteVector).\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+the family (an integer), and the address (a byteVector).
+For a family other than af_inet they are what decodeSockAddr:Into:
+answers: for af_unix a port of 0 and the path of the peer, which
+is empty unless the peer bound itself, and for af_vsock the port
+and CID of the peer.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          acceptConnectionInfo: infoBlk IfFail: errBlk = ( |
+            | 
+            acceptConnectionSockAddr: [|:addr|
+                decodeSockAddr: addr Into: [|:family. :port. :address|
+                    infoBlk value: port With: family With: address]]
+            IfFail: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: accepting\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         acceptConnectionSockAddr: addrBlk = ( |
+            | 
+            acceptConnectionSockAddr: addrBlk IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: accepting\x7fComment: Waits for a connection and returns a socket for it. Before
+returning, addrBlk is given the address of the peer, a byte vector
+for decodeSockAddr:Into:. It is the same for a socket of any
+family, and is empty when the peer has no address, as a client of
+a Unix domain socket usually has not.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         acceptConnectionSockAddr: addrBlk IfFail: errBlk = ( |
              err.
-             info.
+             from.
              newSocket.
             | 
-            info: (vector copySize: 3).
+            from: byteVector copySize: sockaddrMaxSize succ FillingWith: 0.
             readSema protectNoNLR: [   "Don't call 'errBlk' while holding lock!"
                 [|:abort. :again|
-                  newSocket: (os acceptSocket: self Info: info IfFail: [|:e|
-                       ('NOERR'       = e) || 
+                  newSocket: (basicAcceptAddressInto: from IfFail: [|:e|
+                       ('NOERR'       = e) ||
+                       ['EINTR'       = e] ||
                        ['EWOULDBLOCK' = e] ||
                        ['EAGAIN'      = e] ifTrue: [suspendIfAsync. again value]
                                             False: [err: e.         abort value].
@@ -3240,9 +3268,8 @@ the family (an integer), and the address (a byteVector).\x7fModuleInfo: Module: 
                 ] loopExitContinue.
             ].
             err ifNotNil: [^ errBlk value: err].
-            infoBlk value: (info at: 0)     "Port; an integer."
-                     With: (info at: 1)     "Family; an integer."
-                     With: (info at: 2).    "Address; a byte vector."
+            "The primitive puts the length of the address in the first byte."
+            addrBlk value: (from copyFrom: 1 UpTo: 1 + (from byteAt: 0)).
             newSocket).
         } | ) 
 
