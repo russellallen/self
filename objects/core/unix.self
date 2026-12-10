@@ -3357,6 +3357,25 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fComment: The level for the IPv6 options. The same on every system.\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         ipproto_ipv6 = 41.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         ipv6_v6only = 27.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
+         'Category: protocol familes (same as address for now)\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         pf_inet6 = ( |
+            | af_inet6).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
          'Category: protocol familes (same as address for now)\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
          pf_inet = ( |
@@ -3557,9 +3576,10 @@ byte vector made by one of the sockaddrFor... methods.\x7fModuleInfo: Module: un
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: socket operations\x7fCategory: socket addresses\x7fComment: Takes apart a socket address and evaluates blk with the
 family, the port and the address. The address is four bytes for
-af_inet, the path (a string) for af_unix, where the port is 0, and
-the CID (an integer) for af_vsock. For any other family the port
-is 0 and the address is addr itself.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+af_inet, sixteen bytes for af_inet6, the path (a string) for
+af_unix, where the port is 0, and the CID (an integer) for
+af_vsock. For any other family the port is 0 and the address is
+addr itself.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          decodeSockAddr: addr Into: blk = ( |
              family.
@@ -3571,6 +3591,10 @@ is 0 and the address is addr itself.\x7fModuleInfo: Module: unix InitialContents
                 ^ blk value: family
                        With: (addr bigEndianIntSize: 16 Signed: false At: 2)
                        With: (addr copyFrom: 4 UpTo: 8)].
+            (socketConstants af_inet6 = family) && [addr size >= 24] ifTrue: [
+                ^ blk value: family
+                       With: (addr bigEndianIntSize: 16 Signed: false At: 2)
+                       With: (addr copyFrom: 8 UpTo: 24)].
             socketConstants af_unix = family ifTrue: [
                 ^ blk value: family With: 0 With: sockaddrUnixPathOf: addr].
             (0 != sockaddrVsockSize) && [socketConstants af_vsock = family] ifTrue: [
@@ -3636,12 +3660,189 @@ with a byte vector of the right size.\x7fModuleInfo: Module: unix InitialContent
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: C types\x7fComment: b is the byte of a character.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         hexDigitValue: b IfFail: errBlk = ( |
+            | 
+            (b >= 48) && [b <= 57]  ifTrue: [^ b - 48].
+            (b >= 97) && [b <= 102] ifTrue: [^ b - 87].
+            (b >= 65) && [b <= 70]  ifTrue: [^ b - 55].
+            errBlk value).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         inet6AddressFromString: str = ( |
+            | 
+            inet6AddressFromString: str IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Answers the sixteen bytes of an IPv6 address written as text,
+such as \'::1\', \'2001:db8::8:800:200c:417a\' or \'::ffff:192.0.2.1\'.
+A zone, as in \'fe80::1%en0\', is not understood: give its number
+to sockaddrForInet6Address:Port:ScopeID:.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         inet6AddressFromString: str IfFail: errBlk = ( |
+             a.
+             b.
+             bad.
+             digits <- 0.
+             g.
+             gapAt <- -1.
+             groupStart <- 0.
+             groups.
+             i <- 0.
+             n.
+             p.
+             tail.
+             val <- 0.
+            | 
+            bad: [^ errBlk value: '\'', str, '\' is not an IPv6 address'].
+            n: str size.
+            groups: list copyRemoveAll.
+            (n >= 2) && [(58 = (str byteAt: 0)) && [58 = (str byteAt: 1)]] ifTrue: [
+                gapAt: 0.
+                i: 2].
+            [i < n] whileTrue: [
+                b: str byteAt: i.
+                58 = b ifTrue: [
+                    "A colon ends a group. A second one straight after is
+                     the gap, of which there can be only one."
+                    0 = digits ifTrue: [bad value].
+                    groups addLast: val.
+                    val: 0.
+                    digits: 0.
+                    i: i succ.
+                    i = n ifTrue: [bad value].
+                    58 = (str byteAt: i) ifTrue: [
+                        gapAt >= 0 ifTrue: [bad value].
+                        gapAt: groups size.
+                        i: i succ].
+                ] False: [
+                46 = b ifTrue: [
+                    "The last four bytes written as an IPv4 address."
+                    0 = digits ifTrue: [bad value].
+                    tail: inetAddressFromString: (str copyFrom: groupStart UpTo: n)
+                                         IfFail: [bad value].
+                    groups addLast: ((tail byteAt: 0) * 256) + (tail byteAt: 1).
+                    groups addLast: ((tail byteAt: 2) * 256) + (tail byteAt: 3).
+                    digits: 0.
+                    i: n.
+                ] False: [
+                    4 = digits ifTrue: [bad value].
+                    0 = digits ifTrue: [groupStart: i].
+                    val: (val * 16) + (hexDigitValue: b IfFail: [bad value]).
+                    digits: digits succ.
+                    i: i succ]]].
+            0 < digits ifTrue: [groups addLast: val].
+            g: groups asVector.
+            gapAt < 0 ifTrue: [8 = g size ifFalse: [bad value].
+                               gapAt: 8]
+                       False: [g size > 7 ifTrue: [bad value]].
+            a: byteVector copySize: 16 FillingWith: 0.
+            g size do: [|:k|
+                p: (k < gapAt ifTrue: [k] False: [(8 - g size) + k]).
+                a at: 2 * p        Put: (g at: k) / 256.
+                a at: (2 * p) succ Put: (g at: k) % 256].
+            a).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Answers the usual text for the sixteen bytes of an IPv6
+address: lower case, with the longest run of zero groups
+written as \'::\'.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         inet6AddressPrintString: address = ( |
+             bestLen <- 0.
+             bestStart <- -1.
+             g.
+             i <- 0.
+             run <- 0.
+             s <- ''.
+            | 
+            g: vector copySize: 8.
+            8 do: [|:k|
+                g at: k Put: ((address byteAt: 2 * k) * 256) + (address byteAt: (2 * k) succ)].
+            8 do: [|:k|
+                0 = (g at: k) ifTrue: [
+                    run: run succ.
+                    run > bestLen ifTrue: [bestLen: run.
+                                           bestStart: k succ - run].
+                ] False: [run: 0]].
+            bestLen < 2 ifTrue: [bestStart: -1].
+            [i < 8] whileTrue: [
+                i = bestStart ifTrue: [
+                    s: s, '::'.
+                    i: i + bestLen.
+                ] False: [
+                    s: s, ((g at: i) printStringBase: 16).
+                    i: i succ.
+                    (i < 8) && [i != bestStart] ifTrue: [s: s, ':']]].
+            s).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         inetAddressFromString: str = ( |
+            | 
+            inetAddressFromString: str IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Answers the four bytes of an IPv4 address written as text,
+such as \'192.0.2.1\'. It does not look up names: for that see
+os hostAddressesForName:.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         inetAddressFromString: str IfFail: errBlk = ( |
+             a.
+             b.
+             bad.
+             digits <- 0.
+             k <- 0.
+             val <- 0.
+            | 
+            bad: [^ errBlk value: '\'', str, '\' is not an IPv4 address'].
+            a: byteVector copySize: 4 FillingWith: 0.
+            str size do: [|:i|
+                b: str byteAt: i.
+                46 = b ifTrue: [
+                    (0 = digits) || [3 = k] ifTrue: [bad value].
+                    a at: k Put: val.
+                    k: k succ.
+                    val: 0.
+                    digits: 0.
+                ] False: [
+                    (b < 48) || [b > 57] ifTrue: [bad value].
+                    val: (val * 10) + (b - 48).
+                    digits: digits succ.
+                    val > 255 ifTrue: [bad value]]].
+            (3 = k) && [0 < digits] ifFalse: [bad value].
+            a at: 3 Put: val.
+            a).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: constants\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          inetConstants = bootstrap setObjectAnnotationOf: bootstrap stub -> 'traits' -> 'unixFile' -> 'inetConstants' -> () From: ( |
              {} = 'ModuleInfo: Creator: traits unixFile inetConstants.
 '.
             | ) .
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'inetConstants' -> () From: ( | {
+         'Comment: From header file netinet/in.h\x7fModuleInfo: Module: unix InitialContents: InitializeToExpression: (byteVector copySize: 16 FillingWith: 0)\x7fVisibility: public'
+        
+         in6_addr_any = byteVector copySize: 16 FillingWith: 0.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'inetConstants' -> () From: ( | {
+         'Comment: The address ::1.\x7fModuleInfo: Module: unix InitialContents: InitializeToExpression: ((byteVector copySize: 16 FillingWith: 0) at: 15 Put: 1)\x7fVisibility: public'
+        
+         in6_addr_loopback = (byteVector copySize: 16 FillingWith: 0) at: 15 Put: 1.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'inetConstants' -> () From: ( | {
@@ -3760,11 +3961,51 @@ with a byte vector of the right size.\x7fModuleInfo: Module: unix InitialContent
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: opening\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
+         openTCP6ListenerOnPort: port = ( |
+            | 
+            openTCP6ListenerOnPort: port IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fComment: Listens on a TCP port on every IPv6 address of this machine.
+It hears IPv6 only, on every system: for IPv4 as well, open a
+second listener with openTCPListenerOnPort:.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openTCP6ListenerOnPort: port IfFail: errBlk = ( |
+             s.
+            | 
+            s: socketDomain: socketConstants pf_inet6 Type: socketConstants sock_stream Protocol: 0
+               IfFail: [|:e| ^ errBlk value: 'socket failed: ', e].
+
+            s setInet6OnlyIfFail: [|:e|   s closeIfFail: [].  ^ errBlk value: 'setsockopt failed: ', e].
+
+            s bindSockAddr: (sockaddrForInet6Address: inetConstants in6_addr_any Port: port)
+                  IfFail: [|:err|   s closeIfFail: [].  ^ errBlk value: 'bind failed: ', err].
+
+            s listenBacklog: 5
+                     IfFail: [|:e|   s closeIfFail: [].  ^ errBlk value: 'listen failed: ', e].
+
+            s).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fComment: host is a name or an IPv4 address, either of which is looked
+up and reached over IPv4, or an IPv6 address written as text,
+such as \'::1\'. A name is never resolved to an IPv6 address.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
          openTCPHost: host Port: port IfFail: errBlk = ( |
              a.
              addrs.
              s.
             | 
+            (isInet6Literal: host) ifTrue: [
+                a: inet6AddressFromString: host IfFail: [|:e| ^ errBlk value: e].
+                s: socketDomain: socketConstants pf_inet6 Type: socketConstants sock_stream Protocol: 0
+                   IfFail: [|:e| ^ errBlk value: 'socket failed: ', e].
+                s connectSockAddr: (sockaddrForInet6Address: a Port: port)
+                   IfFail: [|:e|  s closeIfFail: [].   ^ errBlk value: 'connect failed: ', e].
+                ^ s].
+
             addrs: (os hostAddressesForName: host IfFail: [|:err| 
                 ^ errBlk value: 'hostAddressForName failed: ', err.
             ]).
@@ -3793,6 +4034,32 @@ with a byte vector of the right size.\x7fModuleInfo: Module: unix InitialContent
 
             s listenBacklog: 5  
                      IfFail: [|:e|   s closeIfFail: [].  ^ errBlk value: 'listen failed: ', e].
+
+            s).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openUDP6OnPort: port = ( |
+            | 
+            openUDP6OnPort: port IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fComment: As openUDPOnPort:, for IPv6. The socket sends and hears IPv6
+only, on every system.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openUDP6OnPort: port IfFail: errBlk = ( |
+             s.
+            | 
+            s: socketDomain: socketConstants pf_inet6 Type: socketConstants sock_dgram Protocol: 0
+               IfFail: [|:e| ^ errBlk value: 'socket failed: ', e].
+
+            s setInet6OnlyIfFail: [|:e|   s closeIfFail: [].  ^ errBlk value: 'setsockopt failed: ', e].
+
+            s bindSockAddr: (sockaddrForInet6Address: inetConstants in6_addr_any Port: port)
+                  IfFail: [|:err|   s closeIfFail: [].  ^ errBlk value: 'bind failed: ', err].
 
             s).
         } | ) 
@@ -4430,6 +4697,12 @@ one byte each.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibi
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
+         'Category: address families\x7fComment: macOS. Every system has its own number.\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         af_inet6 = 30.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> () From: ( | {
          'Category: address families\x7fComment: The same on Linux and macOS.\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
          af_vsock = 40.
@@ -4811,6 +5084,12 @@ one byte each.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibi
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          bsdAndSolarisShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> 'socketConstants' -> () From: ( | {
+         'Category: address families\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         af_inet6 = 28.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> 'socketConstants' -> () From: ( | {
@@ -5717,6 +5996,18 @@ the byte order of the machine.\x7fModuleInfo: Module: unix InitialContents: Foll
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: address families\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         af_inet6 = 10.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         ipv6_v6only = 26.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
          'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
          so_acceptconn = 30.
@@ -6122,6 +6413,12 @@ one byte each.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibi
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          bsdAndSolarisShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> 'socketConstants' -> () From: ( | {
+         'Category: address families\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         af_inet6 = 24.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> 'socketConstants' -> () From: ( | {
@@ -6622,6 +6919,18 @@ the byte order of the machine.\x7fModuleInfo: Module: unix InitialContents: Foll
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> 'socketConstants' -> () From: ( | {
+         'Category: address families\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         af_inet6 = 26.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> 'socketConstants' -> () From: ( | {
+         'Category: get/set sockopt\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         ipv6_v6only = 39.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> 'socketConstants' -> () From: ( | {
          'Category: socket types\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
          sock_dgram = 1.
@@ -6849,6 +7158,49 @@ methods. Answers the number of bytes sent.\x7fModuleInfo: Module: unix InitialCo
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Whether str has a colon, which no host name or IPv4 address has.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         isInet6Literal: str = ( |
+            | 
+            str size do: [|:i| 58 = (str byteAt: i) ifTrue: [^ true]].
+            false).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fComment: Stops an IPv6 socket taking IPv4 as well. Left alone, Linux
+and macOS take both and FreeBSD and NetBSD do not.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         setInet6OnlyIfFail: errBlk = ( |
+            | 
+            setsockoptIntLevel: socketConstants ipproto_ipv6
+                       OptName: socketConstants ipv6_v6only
+                         Value: 1
+                        IfFail: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         setsockoptIntLevel: level OptName: optName Value: n = ( |
+            | 
+            setsockoptIntLevel: level OptName: optName Value: n IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: options\x7fComment: Sets a socket option whose value is a C int, such as
+so_reuseaddr. See getsockoptIntLevel:OptName:.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         setsockoptIntLevel: level OptName: optName Value: n IfFail: errBlk = ( |
+             buf.
+            | 
+            buf: byteVector copySize: (typeSizes byteSize: 'int') FillingWith: 0.
+            buf cIntSize: (typeSizes bitSize: 'int') Signed: true At: 0 Put: n.
+            setsockoptLevel: level OptName: optName OptVal: buf
+                     IfFail: [|:e| ^ errBlk value: e].
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: socket operations\x7fCategory: shutting down\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          shutdownReading = ( |
@@ -6883,6 +7235,28 @@ has to be closed.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVis
             | 
             basicShutdown: 1 IfFail: [|:e| ^ errBlk value: e].
             self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: address is sixteen bytes, as answered by inet6AddressFromString:.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         sockaddrForInet6Address: address Port: port = ( |
+            | 
+            sockaddrForInet6Address: address Port: port ScopeID: 0).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: scope is the number of the interface a link-local address
+(fe80::...) belongs to, and 0 for any other address.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         sockaddrForInet6Address: address Port: port ScopeID: scope = ( |
+             a.
+            | 
+            a: sockaddrSize: 28 Family: socketConstants af_inet6.
+            a bigEndianIntSize: 16 Signed: false At: 2 Put: port.
+            16 do: [|:i| a at: 8 + i Put: (address byteAt: i)].
+            uint32At: 24 In: a Put: scope IfFail: [|:e| ^ error: 'scope: ', e].
+            a).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
@@ -6943,6 +7317,15 @@ to mean any.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibili
             uint32At: 4 In: a Put: port IfFail: [|:e| ^ errBlk value: 'port: ', e].
             uint32At: 8 In: a Put: cid  IfFail: [|:e| ^ errBlk value: 'CID: ',  e].
             a).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: The scope of an af_inet6 socket address: see sockaddrForInet6Address:Port:ScopeID:.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         sockaddrInet6ScopeIDOf: addr = ( |
+            | 
+            addr size < 28 ifTrue: [^ 0].
+            uint32At: 24 In: addr).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {

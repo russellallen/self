@@ -2745,6 +2745,68 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
             Named: 'datagram, back to the address it came from'.
             u1 close.
             u2 close.
+
+            check: [f inet6AddressFromString: '2001:db8::8:800:200c:417a']
+            Against: [(16r20 & 16r01 & 16r0d & 16rb8 & 0 & 0 & 0 & 0
+                       & 0 & 8 & 8 & 0 & 16r20 & 16r0c & 16r41 & 16r7a) asVector asByteVector]
+            Named: 'IPv6 address from text'.
+            check: [f inet6AddressPrintString: (f inet6AddressFromString: '2001:DB8:0:0:8:0:0:417A')]
+            Against: ['2001:db8::8:0:0:417a']
+            Named: 'IPv6 address to text, first of two equal gaps'.
+            check: [f inet6AddressPrintString: (f inet6AddressFromString: '::ffff:192.0.2.1')]
+            Against: ['::ffff:c000:201']
+            Named: 'IPv6 address with an IPv4 tail'.
+            check: [((f inet6AddressPrintString: (f inet6AddressFromString: '::'))
+                     & (f inet6AddressPrintString: (f inet6AddressFromString: '1::'))
+                     & (f inet6AddressPrintString: f inetConstants in6_addr_loopback)) asVector]
+            Against: [('::' & '1::' & '::1') asVector]
+            Named: 'IPv6 addresses at the edges'.
+            check: [('' & ':' & '1' & '1:2:3:4:5:6:7' & '1:2:3:4:5:6:7:8:9' & '1::2::3'
+                     & '12345::' & '1:2:3:4:5:6:7:' & '::g' & '::1.2.3' & '::1.2.3.256'
+                    ) asVector copyFilteredBy: [|:x| (f inet6AddressFromString: x IfFail: [nil]) isNotNil]]
+            Against: [vector]
+            Named: 'IPv6 addresses which are wrong'.
+            a: f sockaddrForInet6Address: f inetConstants in6_addr_loopback Port: 1275 ScopeID: 7.
+            check: [(f decodeSockAddr: a Into: [|:family. :port. :addr|
+                        family & port & (f inet6AddressPrintString: addr)]) asVector
+                    , (vector copyAddLast: f sockaddrInet6ScopeIDOf: a)]
+            Against: [(f socketConstants af_inet6 & 1275 & '::1' & 7) asVector]
+            Named: 'IPv6 socket address round trip'.
+
+            "A machine may have IPv6 turned off, and then there is nothing to try."
+            l: f openTCP6ListenerOnPort: 0 IfFail: [|:e|
+                ('  no IPv6 here, not tried: ', e) printLine.
+                ^ self].
+            c: f openTCPHost: '::1'
+                        Port: (f decodeSockAddr: l socketAddress Into: [|:family. :port. :addr| port]).
+            s: l acceptConnectionInfo: [|:port. :family. :addr| info: family & port & addr].
+            check: [info asVector]
+            Against: [(f socketConstants af_inet6
+                       & (f decodeSockAddr: c socketAddress Into: [|:family. :port. :addr| port])
+                       & f inetConstants in6_addr_loopback) asVector]
+            Named: 'IPv6 tcp accept, peer address and port'.
+            c writeLine: 'ping'.
+            check: [s readLine] Against: ['ping'] Named: 'IPv6 tcp, client to server'.
+            c close.
+            s close.
+            l close.
+
+            u1: f openUDP6OnPort: 0.
+            u2: f openUDP6OnPort: 0.
+            a: f sockaddrForInet6Address: f inetConstants in6_addr_loopback
+                                    Port: (f decodeSockAddr: u2 socketAddress
+                                                       Into: [|:family. :port. :addr| port]).
+            u1 sendDatagram: 'ping' To: a.
+            check: [u2 receiveDatagramMax: 100 Into: [|:bytes. :from|
+                        u2 sendDatagram: 'pong' To: from.
+                        bytes asString]]
+            Against: ['ping']
+            Named: 'IPv6 datagram, there'.
+            check: [u1 receiveDatagramMax: 100 Into: [|:bytes. :from| bytes asString]]
+            Against: ['pong']
+            Named: 'IPv6 datagram, back to the address it came from'.
+            u1 close.
+            u2 close.
             self).
         } | ) 
 
