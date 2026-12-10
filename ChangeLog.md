@@ -112,6 +112,12 @@ Objects:
   of its sender
 * A socket can be closed in one direction with `shutdownWriting` or `shutdownReading`, so that
   a client can say it has finished sending and still read the reply
+* IPv6, for addresses written as text: `os_file openTCPHost:Port:` takes an address such as
+  `'::1'`, `openTCP6ListenerOnPort:` listens and `openUDP6OnPort:` opens a datagram socket.
+  `inet6AddressFromString:` and `inet6AddressPrintString:` turn text into the sixteen bytes
+  and back, and `sockaddrForInet6Address:Port:` makes the socket address. A name is still
+  looked up as IPv4 only
+* `setsockoptIntLevel:OptName:Value:` sets a socket option which is an integer
 * New `tests frameworks ci` for running the Self level tests from CI
 * Thanks to nbuwe, assorted improvements to the `xlib` objects
 
