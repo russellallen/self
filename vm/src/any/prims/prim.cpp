@@ -22,6 +22,9 @@
   # ifdef stat_entries
           stat_glue
   # endif
+  # ifdef subprocess_entries
+          subprocess_glue
+  # endif
   # ifdef termcap_entries
           termcap_glue
   # endif
@@ -2422,6 +2425,10 @@ sockaddr_entries
 
 #ifdef stat_entries
 stat_entries
+#endif
+
+#ifdef subprocess_entries
+subprocess_entries
 #endif
 
 #ifdef termcap_entries

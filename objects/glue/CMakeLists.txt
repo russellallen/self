@@ -4,6 +4,8 @@ set(SRC_glue
     sockaddr_glue.cpp
     sockaddr.primMaker.hh
     stat_glue.cpp
+    subprocess_glue.cpp
+    subprocess.primMaker.hh
     stat.primMaker.hh
     termcap_glue.cpp
     termcap.primMaker.hh

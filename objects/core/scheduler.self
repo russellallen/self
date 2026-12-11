@@ -875,10 +875,11 @@ by their priority.\x7fModuleInfo: Module: scheduler InitialContents: FollowSlot\
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'scheduler' -> () From: ( | {
-         'Category: signals\x7fModuleInfo: Module: scheduler InitialContents: FollowSlot\x7fVisibility: private'
+         'Category: signals\x7fComment: A program started by os spawn:... has ended. Whoever started
+it finds out by asking: see os_subprocess.\x7fModuleInfo: Module: scheduler InitialContents: FollowSlot\x7fVisibility: private'
         
          sigchild = ( |
-            | ignoredSignal: 'sigchild').
+            | self).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'scheduler' -> () From: ( | {
