@@ -118,6 +118,11 @@ Objects:
   and back, and `sockaddrForInet6Address:Port:` makes the socket address. A name is still
   looked up as IPv4 only
 * `setsockoptIntLevel:OptName:Value:` sets a socket option which is an integer
+* A file or socket can be given a time limit in milliseconds with `ioTimeout:`. A connect,
+  accept, read, write or datagram which then waits longer than that fails with `ETIMEDOUT`.
+  The limit is on each wait, not on the whole operation, and needs a scheduler running
+* `os_file openTCPHost:Port:Timeout:` gives up if the connection is not made in time, and
+  leaves the limit on the socket
 * New `tests frameworks ci` for running the Self level tests from CI
 * Thanks to nbuwe, assorted improvements to the `xlib` objects
 
