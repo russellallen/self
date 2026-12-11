@@ -529,6 +529,17 @@ for ever, which is right when every change raises a SIGIO.\x7fModuleInfo: Module
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'abstractFile' -> () From: ( | {
+         'Category: asyncIO\x7fComment: How long, in milliseconds, a process waits on this file
+before the operation fails with ETIMEDOUT. Zero means for
+ever. The limit is on each wait for the file to be ready and
+not on the whole of a read or a write, so that a file which
+keeps giving a little at a time never runs out. It is not
+looked at when no scheduler is running.\x7fModuleInfo: Module: abstract_OS InitialContents: FollowSlot\x7fVisibility: public'
+        
+         ioTimeout = 0.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'abstractFile' -> () From: ( | {
          'Category: file status\x7fModuleInfo: Module: abstract_OS InitialContents: FollowSlot\x7fVisibility: public'
         
          ioctl: req = ( |
@@ -1026,9 +1037,21 @@ comes back early when a signal interrupts it.\x7fModuleInfo: Module: abstract_OS
         
          suspendForIO = ( |
             | 
+            suspendForIOAtMost: 0).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'abstractFile' -> () From: ( | {
+         'Category: asyncIO\x7fComment: As suspendForIO, but waits no longer than ms milliseconds
+if ms is not zero.\x7fModuleInfo: Module: abstract_OS InitialContents: FollowSlot\x7fVisibility: public'
+        
+         suspendForIOAtMost: ms = ( |
+             w.
+            | 
             process this isScheduled ifFalse: [^ self].
-            0 = ioPollInterval ifTrue: [fileTableEntry wait]
-                                False: [fileTableEntry waitTimeOut: ioPollInterval].
+            w: ioPollInterval.
+            (0 < ms) && [(0 = w) || [ms < w]] ifTrue: [w: ms].
+            0 = w ifTrue: [fileTableEntry wait]
+                   False: [fileTableEntry waitTimeOut: w].
             self).
         } | ) 
 

@@ -2649,6 +2649,7 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
              path.
              pc.
              s.
+             t.
              u1.
              u2.
             | 
@@ -2772,6 +2773,47 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
                     , (vector copyAddLast: f sockaddrInet6ScopeIDOf: a)]
             Against: [(f socketConstants af_inet6 & 1275 & '::1' & 7) asVector]
             Named: 'IPv6 socket address round trip'.
+
+            "A time limit is only kept when a scheduler is running."
+            process this isScheduled ifTrue: [
+                l: f openUnixListenerOnPath: path.
+                l ioTimeout: 200.
+                t: times real.
+                check: [l acceptConnectionSockAddr: [|:addr| addr] IfFail: [|:e| e]]
+                Against: ['ETIMEDOUT']
+                Named: 'socket time limit, accept'.
+                t: times real - t.
+                check: [(t >= 200) && [t < 5000]] Against: [true] Named: 'socket time limit, how long'.
+                c: f openUnixPath: path.
+                s: l acceptConnection.
+                s ioTimeout: 200.
+                check: [s readLineIfFail: [|:e| e]]
+                Against: ['ETIMEDOUT']
+                Named: 'socket time limit, read'.
+                c writeLine: 'late'.
+                check: [s readLine] Against: ['late'] Named: 'socket time limit, read again after it'.
+                c close.
+                s close.
+                l close.
+                os unlink: path IfFail: [].
+                l: f openTCPListenerOnPort: 0.
+                c: f openTCPHost: '127.0.0.1'
+                            Port: (f decodeSockAddr: l socketAddress Into: [|:family. :port. :addr| port])
+                         Timeout: 200.
+                s: l acceptConnection.
+                check: [c readLineIfFail: [|:e| e]]
+                Against: ['ETIMEDOUT']
+                Named: 'socket time limit, kept from the connect'.
+                c close.
+                s close.
+                l close.
+                u1: f openUDPOnPort: 0.
+                u1 ioTimeout: 200.
+                check: [u1 receiveDatagramMax: 100 Into: [|:bytes. :from| bytes asString] IfFail: [|:e| e]]
+                Against: ['ETIMEDOUT']
+                Named: 'socket time limit, datagram'.
+                u1 close.
+            ] False: ['  no scheduler, time limits not tried' printLine].
 
             "A machine may have IPv6 turned off, and then there is nothing to try."
             l: f openTCP6ListenerOnPort: 0 IfFail: [|:e|

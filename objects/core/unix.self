@@ -3152,6 +3152,12 @@ SlotsToOmit: parent.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
+         'Comment: See traits abstractFile ioTimeout.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         ioTimeout <- 0.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
         
          name <- 'I have never been opened.'.
@@ -3248,19 +3254,22 @@ family, and is empty when the peer has no address, as a client of
 a Unix domain socket usually has not.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          acceptConnectionSockAddr: addrBlk IfFail: errBlk = ( |
+             deadline.
              err.
              from.
              newSocket.
             | 
             from: byteVector copySize: sockaddrMaxSize succ FillingWith: 0.
+            deadline: ioDeadline.
             readSema protectNoNLR: [   "Don't call 'errBlk' while holding lock!"
                 [|:abort. :again|
                   newSocket: (basicAcceptAddressInto: from IfFail: [|:e|
                        ('NOERR'       = e) ||
                        ['EINTR'       = e] ||
                        ['EWOULDBLOCK' = e] ||
-                       ['EAGAIN'      = e] ifTrue: [suspendIfAsync. again value]
-                                            False: [err: e.         abort value].
+                       ['EAGAIN'      = e] ifFalse: [err: e. abort value].
+                       suspendUntil: deadline IfTimedOut: [err: 'ETIMEDOUT'. abort value].
+                       again value.
                   ]).
                   newSocket initialize: 'accepted connection'.
                   newSocket ioPollInterval: ioPollInterval.
@@ -3485,9 +3494,11 @@ is made or fails for good. A socket that does not block answers
 EINPROGRESS at first, so the process is suspended and tries again.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          connectRetrying: connectBlk IfFail: errBlk = ( |
+             deadline.
              err.
              res.
             | 
+            deadline: ioDeadline.
             readSema protectNoNLR: [
                 | again |
                 [
@@ -3499,8 +3510,8 @@ EINPROGRESS at first, so the process is suspended and tries again.\x7fModuleInfo
                          [('EAGAIN'      = e) || [('EWOULDBLOCK' = e) ||
                          [('NOERR'       = e)]]]]]] ifTrue: [
                              "Not a real error: retry after suspending." 
-                             suspendIfAsync.
-                             again: true.
+                             suspendUntil: deadline IfTimedOut: [err: 'ETIMEDOUT'].
+                             again: err isNil.
                          ] False: [
                              ('EISCONN' = e) || ['UNKNOWN 133' = e] ifTrue: [0 "really OK"]
                                                                      False: [err: e].
@@ -3902,8 +3913,10 @@ os hostAddressesForName:.\x7fModuleInfo: Module: unix InitialContents: FollowSlo
          'Category: reading\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          noLockReadInto: buf Min: min Max: max At: start IfFail: fb = ( |
+             deadline.
              transferred <- 0.
             | 
+            deadline: ioDeadline.
             [| res <- 0. |
                 res: (os basicReadFile: self Into: buf
                       Offset: start + transferred
@@ -3912,7 +3925,8 @@ os hostAddressesForName:.\x7fModuleInfo: Module: unix InitialContents: FollowSlo
                           ['EAGAIN' != e] && ['EWOULDBLOCK' != e] ifTrue: [
                               ^ fb value: e.  "Real error!"
                           ].
-                          suspendIfAsync. "Not real error. Just retry."
+                          "Not real error. Just retry."
+                          suspendUntil: deadline IfTimedOut: [^ fb value: 'ETIMEDOUT'].
                           -1.   "Note can't use 0 to indicate this case,
                                  since 0 already indicates EOF."
                 ]).
@@ -3926,6 +3940,7 @@ os hostAddressesForName:.\x7fModuleInfo: Module: unix InitialContents: FollowSlo
                       ^ transferred
                     ].
                     transferred: transferred + res.
+                    deadline: ioDeadline.
                 ].
                 transferred < min.
             ] whileTrue.
@@ -3936,8 +3951,10 @@ os hostAddressesForName:.\x7fModuleInfo: Module: unix InitialContents: FollowSlo
          'Category: writing\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          noLockWriteFrom: buf Count: count Start: start IfFail: fb = ( |
+             deadline.
              transferred <- 0.
             | 
+            deadline: ioDeadline.
             [| res <- 0. |
                 res: (os basicWriteFile: self Into: buf
                       Offset: start + transferred
@@ -3949,9 +3966,11 @@ os hostAddressesForName:.\x7fModuleInfo: Module: unix InitialContents: FollowSlo
                           "EINTR: a signal (e.g. the preemption timer, which
                            is installed without SA_RESTART on NetBSD/FreeBSD)
                            interrupted the write; retry like the read path."
-                          suspendIfAsync.   "Not real error. Just retry."
+                          "Not real error. Just retry."
+                          suspendUntil: deadline IfTimedOut: [^ fb value: 'ETIMEDOUT'].
                           0.               "Pretend nothing was written."
                 ]).
+                0 < res ifTrue: [deadline: ioDeadline].
                 transferred: transferred + res.
                 transferred < count.
             ] whileTrue.
@@ -3994,6 +4013,27 @@ up and reached over IPv4, or an IPv6 address written as text,
 such as \'::1\'. A name is never resolved to an IPv6 address.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          openTCPHost: host Port: port IfFail: errBlk = ( |
+            | 
+            openTCPHost: host Port: port Timeout: 0 IfFail: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openTCPHost: host Port: port Timeout: ms = ( |
+            | 
+            openTCPHost: host Port: port Timeout: ms IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: opening\x7fComment: As openTCPHost:Port:IfFail:, but gives up with
+\'connect failed: ETIMEDOUT\' if the connection is not made
+within ms milliseconds. The socket answered keeps ms as its
+ioTimeout, which ioTimeout: changes. A name is looked up before
+the connection is tried, and the limit does not cover that. With
+no scheduler running there is no limit.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openTCPHost: host Port: port Timeout: ms IfFail: errBlk = ( |
              a.
              addrs.
              s.
@@ -4002,6 +4042,7 @@ such as \'::1\'. A name is never resolved to an IPv6 address.\x7fModuleInfo: Mod
                 a: inet6AddressFromString: host IfFail: [|:e| ^ errBlk value: e].
                 s: socketDomain: socketConstants pf_inet6 Type: socketConstants sock_stream Protocol: 0
                    IfFail: [|:e| ^ errBlk value: 'socket failed: ', e].
+                s ioTimeout: ms.
                 s connectSockAddr: (sockaddrForInet6Address: a Port: port)
                    IfFail: [|:e|  s closeIfFail: [].   ^ errBlk value: 'connect failed: ', e].
                 ^ s].
@@ -4013,6 +4054,7 @@ such as \'::1\'. A name is never resolved to an IPv6 address.\x7fModuleInfo: Mod
 
             s: socketDomain: socketConstants pf_inet Type: socketConstants sock_stream Protocol: 0
                IfFail: [|:e| ^ errBlk value: 'socket failed: ', e].
+            s ioTimeout: ms.
 
             s connectFamily: socketConstants af_inet Port: port Address: a
                IfFail: [|:e|  s closeIfFail: [].   ^ errBlk value: 'connect failed: ', e].
@@ -4803,10 +4845,10 @@ on the 32 bit VM. sockaddrForVsockCID:Port: takes -1 to mean it.\x7fModuleInfo: 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
-         suspendIfAsync = ( |
+         suspendIfAsyncAtMost: ms = ( |
             | 
             setOwnerIfFail: [process this yield. ^ self].
-            suspendForIO).
+            suspendForIOAtMost: ms).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> () From: ( | {
@@ -5137,10 +5179,10 @@ one byte each.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibi
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
-         suspendIfAsync = ( |
+         suspendIfAsyncAtMost: ms = ( |
             | 
             setOwnerIfFail: [process this yield. ^ self].
-            suspendForIO).
+            suspendForIOAtMost: ms).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> () From: ( | {
@@ -6082,10 +6124,10 @@ the byte order of the machine.\x7fModuleInfo: Module: unix InitialContents: Foll
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
-         suspendIfAsync = ( |
+         suspendIfAsyncAtMost: ms = ( |
             | 
             setOwnerIfFail: [process this yield. ^ self].
-            suspendForIO).
+            suspendForIOAtMost: ms).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> () From: ( | {
@@ -6116,7 +6158,7 @@ the byte order of the machine.\x7fModuleInfo: Module: unix InitialContents: Foll
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'macOS_X' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
-         suspendIfAsync = ( |
+         suspendIfAsyncAtMost: ms = ( |
             | 
             " On OSX, calling setOwnerIfFail: on the 
               standard streams (stdin etc) will fail
@@ -6135,7 +6177,7 @@ the byte order of the machine.\x7fModuleInfo: Module: unix InitialContents: Foll
             setOwnerIfFail: [|:e|
               'ENOTTY' = e 
                 ifFalse: [process this yield. ^ self]].
-            suspendForIO).
+            suspendForIOAtMost: ms).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> () From: ( | {
@@ -6466,10 +6508,10 @@ one byte each.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibi
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
-         suspendIfAsync = ( |
+         suspendIfAsyncAtMost: ms = ( |
             | 
             setOwnerIfFail: [process this yield. ^ self].
-            suspendForIO).
+            suspendForIOAtMost: ms).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> () From: ( | {
@@ -6963,9 +7005,9 @@ the byte order of the machine.\x7fModuleInfo: Module: unix InitialContents: Foll
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
-         suspendIfAsync = ( |
+         suspendIfAsyncAtMost: ms = ( |
             | 
-            scheduler isRunning ifTrue: [suspendForIO]).
+            scheduler isRunning ifTrue: [suspendForIOAtMost: ms]).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
@@ -7061,20 +7103,23 @@ reply. It is empty if the sender has no address.\x7fModuleInfo: Module: unix Ini
         
          receiveDatagramMax: max Into: blk IfFail: errBlk = ( |
              buf.
+             deadline.
              err.
              from.
              n.
             | 
             buf:  byteVector copySize: max FillingWith: 0.
             from: byteVector copySize: sockaddrMaxSize succ FillingWith: 0.
+            deadline: ioDeadline.
             readSema protectNoNLR: [   "Don't call 'errBlk' while holding lock!"
                 [|:abort. :again|
                   n: (basicReceiveInto: buf Flags: 0 FromInto: from IfFail: [|:e|
                        ('NOERR'       = e) ||
                        ['EINTR'       = e] ||
                        ['EWOULDBLOCK' = e] ||
-                       ['EAGAIN'      = e] ifTrue: [suspendIfAsync. again value]
-                                            False: [err: e.         abort value].
+                       ['EAGAIN'      = e] ifFalse: [err: e. abort value].
+                       suspendUntil: deadline IfTimedOut: [err: 'ETIMEDOUT'. abort value].
+                       again value.
                   ]).
                   abort value.   "Exit the loop successfully."
                 ] loopExitContinue.
@@ -7133,14 +7178,17 @@ socket address of any family, made by one of the sockaddrFor...
 methods. Answers the number of bytes sent.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          sendDatagram: bytes To: addr IfFail: errBlk = ( |
+             deadline.
             | 
+            deadline: ioDeadline.
             [| res |
                 res: basicSend: bytes Flags: 0 To: addr IfFail: [|:e|
                     ('EINTR'  != e) &&
                     ['EAGAIN' != e] && ['EWOULDBLOCK' != e] ifTrue: [
                         ^ errBlk value: e.   "Real error."
                     ].
-                    suspendIfAsync.   "Not real error. Just retry."
+                    "Not real error. Just retry."
+                    suspendUntil: deadline IfTimedOut: [^ errBlk value: 'ETIMEDOUT'].
                     -1].
                 -1 != res ifTrue: [^ res].
             ] loop).
@@ -7197,6 +7245,41 @@ so_reuseaddr. See getsockoptIntLevel:OptName:.\x7fModuleInfo: Module: unix Initi
             buf cIntSize: (typeSizes bitSize: 'int') Signed: true At: 0 Put: n.
             setsockoptLevel: level OptName: optName OptVal: buf
                      IfFail: [|:e| ^ errBlk value: e].
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: asyncIO\x7fComment: The time by which a wait that starts now must be over, or
+nil if there is no limit. See ioTimeout.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         ioDeadline = ( |
+            | 
+            (0 = ioTimeout) || [process this isScheduled not] ifTrue: [^ nil].
+            times real + ioTimeout).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: asyncIO\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         suspendIfAsync = ( |
+            | 
+            suspendIfAsyncAtMost: 0).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: asyncIO\x7fComment: Suspends the process until the file may be ready, for a
+caller which then tries again. deadline is what ioDeadline
+answered when the caller began to wait. Once it has passed,
+blk is evaluated in place of waiting: the caller has by then
+tried once more.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         suspendUntil: deadline IfTimedOut: blk = ( |
+             left.
+            | 
+            deadline ifNil: [suspendIfAsync. ^ self].
+            left: deadline - times real.
+            left <= 0 ifTrue: [^ blk value].
+            suspendIfAsyncAtMost: left.
             self).
         } | ) 
 
