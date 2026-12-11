@@ -2257,6 +2257,7 @@ frame conversion of all frames.\x7fModuleInfo: Module: tests InitialContents: Fo
              orderedDictionaryTests.
              monitorTest.
              socketTest.
+             subprocessTest.
              mirrorLookupTests.
             deltablueTest.
 
@@ -2342,6 +2343,7 @@ frame conversion of all frames.\x7fModuleInfo: Module: tests InitialContents: Fo
              orderedDictionaryTests.
              monitorTest.
              socketTest.
+             subprocessTest.
              mirrorLookupTests.
              browse unitTests run.
              deltablueTest.
@@ -2849,6 +2851,117 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
             Named: 'IPv6 datagram, back to the address it came from'.
             u1 close.
             u2 close.
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'tests' -> () From: ( | {
+         'Category: core\x7fCategory: subprocesses\x7fModuleInfo: Module: tests InitialContents: FollowSlot\x7fVisibility: public'
+        
+         subprocessTest = ( |
+             p.
+             sh.
+            | 
+            'Testing subprocesses...' printLine.
+            sh: [|:cmd| ('-c' & cmd) asVector].
+
+            p: os_subprocess copyRunning: '/bin/sh' Arguments: (sh value: 'exit 3').
+            check: [p wait exitCode] Against: [3] Named: 'subprocess exit code'.
+            check: [p isRunning] Against: [false] Named: 'subprocess has ended'.
+            check: [p signal: 15 IfFail: [|:e| e]] Against: ['ESRCH']
+            Named: 'subprocess, no signal once ended'.
+
+            check: [os_subprocess copyRunning: '/no/such/program' Arguments: vector IfFail: [|:e| e]]
+            Against: ['ENOENT']
+            Named: 'subprocess, no such program'.
+            check: [os_subprocess copyRunning: '/' Arguments: vector IfFail: [|:e| e]]
+            Against: ['EACCES']
+            Named: 'subprocess, not a program'.
+
+            "found along PATH, with a pipe for what it writes"
+            check: [os pipeInto: [|:r. :w. line|
+                        p: os_subprocess copyRunning: 'sh'
+                              Arguments: (sh value: 'echo $SELF_TEST_A-$SELF_TEST_B; pwd')
+                            Environment: ('SELF_TEST_A=one' & 'SELF_TEST_B') asVector
+                              Directory: '/'
+                                  Stdin: nil Stdout: w Stderr: nil.
+                        w close.
+                        r initialize: 'pipe'.
+                        line: r readLine, ' ', r readLine.
+                        r close.
+                        line] IfFail: [|:e| e]]
+            Against: ['one- /']
+            Named: 'subprocess environment, directory and pipe'.
+            check: [p wait exitCode] Against: [0] Named: 'subprocess ended well'.
+
+            "both ways through pipes, and end of file when it goes"
+            check: [os pipeInto: [|:r1. :w1|
+                        os pipeInto: [|:r2. :w2. line|
+                            p: os_subprocess copyRunning: 'cat' Arguments: vector
+                                Environment: vector Directory: ''
+                                      Stdin: r1 Stdout: w2 Stderr: nil.
+                            r1 close.
+                            w2 close.
+                            w1 initialize: 'pipe'.
+                            r2 initialize: 'pipe'.
+                            w1 writeLine: 'there and back'.
+                            line: r2 readLine.
+                            w1 close.
+                            line: line, (r2 readLineIfFail: [' and the end']).
+                            r2 close.
+                            line] IfFail: [|:e| e]] IfFail: [|:e| e]]
+            Against: ['there and back and the end']
+            Named: 'subprocess, pipes both ways'.
+            check: [p wait exitCode] Against: [0] Named: 'subprocess ended at end of file'.
+
+            "A signal is sent only once the program has shown that it is
+             running: NetBSD loses one sent as the program starts."
+            os pipeInto: [|:r1. :w1|
+                os pipeInto: [|:r2. :w2|
+                    p: os_subprocess copyRunning: 'cat' Arguments: vector
+                        Environment: vector Directory: ''
+                              Stdin: r1 Stdout: w2 Stderr: nil.
+                    r1 close.
+                    w2 close.
+                    w1 initialize: 'pipe'.
+                    r2 initialize: 'pipe'.
+                    w1 writeLine: 'ready'.
+                    check: [r2 readLine] Against: ['ready'] Named: 'subprocess is ready'.
+                    check: [p isRunning] Against: [true] Named: 'subprocess is running'.
+                    p terminate.
+                    check: [p wait terminatingSignal] Against: [15] Named: 'subprocess ended by a signal'.
+                    check: [p exitCode] Against: [nil] Named: 'subprocess ended by a signal has no exit code'.
+                    w1 close.
+                    r2 close.
+                ] IfFail: raiseError] IfFail: raiseError.
+
+            "a terminal: the program sees one, of the size asked for"
+            p: os_subprocess copyRunning: '/bin/sh'
+                               Arguments: (sh value: 'test -t 0 && test -t 1 && stty size')
+                          OnTerminalRows: 31 Columns: 97.
+            "a terminal ends its lines with a return as well"
+            check: [p terminal readLineIfFail: ['none']]
+            Against: ['31 97\r']
+            Named: 'subprocess on a terminal'.
+            check: [p wait exitCode] Against: [0] Named: 'subprocess on a terminal ended well'.
+            p terminal close.
+
+            p: os_subprocess copyRunning: '/bin/sh'
+                               Arguments: (sh value: 'read x; stty size; read y; echo got $y')
+                          OnTerminalRows: 24 Columns: 80.
+            p terminal terminalRows: 40 Columns: 120.
+            "what is typed comes back, as the terminal echoes it"
+            p terminal write: 'go\n'.
+            check: [(p terminal readLineIfFail: ['none']), '|', (p terminal readLineIfFail: ['none'])]
+            Against: ['go\r|40 120\r']
+            Named: 'subprocess on a terminal, a new size'.
+            p terminal write: 'typed\n'.
+            check: [(p terminal readLineIfFail: ['none']), '|', (p terminal readLineIfFail: ['none'])]
+            Against: ['typed\r|got typed\r']
+            Named: 'subprocess on a terminal, typing'.
+            check: [p wait exitCode] Against: [0] Named: 'subprocess on a terminal, the end'.
+            check: [p terminal readLineIfFail: ['none']] Against: ['none']
+            Named: 'subprocess on a terminal, nothing more to read'.
+            p terminal close.
             self).
         } | ) 
 

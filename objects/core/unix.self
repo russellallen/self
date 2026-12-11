@@ -59,6 +59,7 @@ SlotsToOmit: comment directory fileInTimeString myComment postFileIn revision su
         
          subpartNames <- 'unixPrims_wrappers
 sockaddr_wrappers
+subprocess_wrappers
 unix_stdin
 '.
         } | ) 
@@ -3137,6 +3138,374 @@ SlotsToOmit: parent.
 
 \x7fIsComplete: '.
             | ) .
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: The number the spawn primitive wants: -1 leaves the program with the VM\'s own.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         descriptorOf: file = ( |
+            | 
+            file isNil ifTrue: [-1] False: [file fileDescriptor]).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: Opens a pseudo terminal and evaluates blk with its master, a
+file ready for reading and writing, and the name of its slave,
+which a program is given as its terminal by spawn:... Terminal:.
+Give the size to spawn: on macOS the master takes none until
+the program has opened the slave.
+See os_subprocess for the easy way.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openPtyInto: blk IfFail: errBlk = ( |
+             buf.
+             m.
+             n <- 0.
+            | 
+            buf: byteVector copySize: 1024 FillingWith: 0.
+            m: basicOpenPtyNameInto: buf IfFail: [|:e| ^ errBlk value: e].
+            m initialize: 'pseudo terminal'
+                  IfFail: [|:e| m closeIfFail: [].  ^ errBlk value: e].
+            m ioPollInterval: ptyPollInterval.
+            [0 != (buf byteAt: n)] whileTrue: [n: n succ].
+            blk value: m With: (buf copySize: n) asString).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: Makes a pipe and evaluates blk with its reading end and its
+writing end. Both are plain files which block. Hand one to a
+program with spawn:... and close it here afterwards; send
+initialize: \'pipe\' to the one kept, so that reading or writing
+it suspends only the Self process doing so.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         pipeInto: blk IfFail: errBlk = ( |
+             buf.
+             n.
+            | 
+            n: typeSizes byteSize: 'int'.
+            buf: byteVector copySize: 2 * n FillingWith: 0.
+            basicPipeInto: buf IfFail: [|:e| ^ errBlk value: e].
+            blk value: ((os_file copyName: 'pipe') setFd:
+                           buf cIntSize: 8 * n Signed: true At: 0)
+                 With: ((os_file copyName: 'pipe') setFd:
+                           buf cIntSize: 8 * n Signed: true At: n)).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: The ioPollInterval given to the master of a pseudo terminal,
+in milliseconds. macOS raises no SIGIO for one, so a reader
+has to look again of its own accord.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         ptyPollInterval = 20.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: Asks whether a program started with spawn:... has ended.
+Answers nil if it is still running, its exit code if it ended
+of itself, and 256 more than the number of the signal if a
+signal ended it. Once it has answered a number the process is
+gone and must not be asked about again. With bool true it
+waits, and every Self process waits with it.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         reapProcess: pid Block: bool IfFail: errBlk = ( |
+             r.
+            | 
+            r: basicReap: pid Block: (bool ifTrue: 1 False: 0)
+                  IfFail: [|:e| ^ errBlk value: e].
+            512 = r ifTrue: [nil] False: [r]).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: Sends a signal, by number, to one process.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         signalProcess: pid With: sig IfFail: errBlk = ( |
+            | 
+            basicKill: pid Signal: sig IfFail: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: Starts a program and answers its process id. This is the
+plain form: os_subprocess is easier to use.
+program is a path, or a name to be found along PATH.
+args are the strings after the program\'s own name.
+env are strings which change the VM\'s environment for the
+program: \'NAME=value\' sets a variable, \'NAME\' takes it away.
+dir is where the program starts, or \'\' for where the VM is.
+in, out and err are files, or nil to share the VM\'s.
+tty is the name of the slave of a pseudo terminal, or \'\'.
+With one, the program starts a session of its own with that as
+its controlling terminal and its input and output, and in, out
+and err are not looked at. The terminal is given the size rows
+by cols unless either is 0.
+The program gets none of the VM\'s other open files.
+It fails with ENOENT if there is no such program, and with
+the error of the system if the program cannot be run.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         spawn: program Arguments: args Environment: env Directory: dir Stdin: in Stdout: out Stderr: err Terminal: tty Rows: rows Columns: cols IfFail: errBlk = ( |
+            | 
+            basicSpawn: program
+             Arguments: (zeroEnded: (vector copyAddLast: program), args asVector)
+           Environment: (zeroEnded: env)
+             Directory: dir
+                 Stdin: (descriptorOf: in)
+                Stdout: (descriptorOf: out)
+                Stderr: (descriptorOf: err)
+              Terminal: tty
+                  Rows: rows
+               Columns: cols
+                IfFail: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: The strings one after another, each followed by a zero byte.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         zeroEnded: strings = ( |
+             bv.
+             i <- 0.
+             n <- 0.
+            | 
+            strings do: [|:s| n: n + s size + 1].
+            bv: byteVector copySize: n FillingWith: 0.
+            strings do: [|:s|
+                s size do: [|:k| bv at: i + k Put: (s byteAt: k)].
+                i: i + s size + 1].
+            bv).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> () From: ( | {
+         'Category: OS and filesystem interface\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         os_subprocess = bootstrap setObjectAnnotationOf: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( |
+             {} = 'Comment: A program started by the VM and running beside it.
+    p: os_subprocess copyRunning: \'ls\' Arguments: (vector copyAddLast: \'-l\').
+    p wait exitCode
+To read what it writes, give it one end of a pipe:
+    os pipeInto: [|:r. :w|
+        p: os_subprocess copyRunning: \'date\' Arguments: vector
+              Environment: vector Directory: \'\' Stdin: nil Stdout: w Stderr: nil.
+        w close.
+        (r initialize: \'pipe\') readLine] IfFail: raiseError
+For a shell or anything else that wants a terminal:
+    p: os_subprocess copyRunning: \'bash\' Arguments: vector
+           OnTerminalRows: 25 Columns: 80.
+    p terminal write: \'ls\\n\'.  p terminal read ...\x7fModuleInfo: Creator: globals unixGlobals os_subprocess.
+'.
+            | ) .
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         parent* = bootstrap setObjectAnnotationOf: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( |
+             {} = 'ModuleInfo: Creator: globals unixGlobals os_subprocess parent.
+'.
+            | ) .
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
+         'Comment: The process id, or -1 for the prototype.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
+        
+         pid <- -1.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
+         'Comment: nil until the program is seen to have ended, then what os reapProcess:... answered.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         status <- bootstrap stub -> 'globals' -> 'nil' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
+         'Comment: The master of the program\'s pseudo terminal, if it has one. Close it when done.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
+        
+         terminal <- bootstrap stub -> 'globals' -> 'nil' -> ().
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: starting\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         copyRunning: program Arguments: args = ( |
+            | 
+            copyRunning: program Arguments: args IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: starting\x7fComment: The program shares the input and output of the VM.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         copyRunning: program Arguments: args IfFail: errBlk = ( |
+            | 
+            copyRunning: program Arguments: args
+                Environment: vector Directory: ''
+                      Stdin: nil Stdout: nil Stderr: nil
+                     IfFail: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: starting\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         copyRunning: program Arguments: args Environment: env Directory: dir OnTerminalRows: rows Columns: cols = ( |
+            | 
+            copyRunning: program Arguments: args Environment: env Directory: dir
+             OnTerminalRows: rows Columns: cols IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: starting\x7fComment: Starts the program on a pseudo terminal of its own, of the
+given size. terminal answers the file to write what is typed
+to and to read what the program shows from; terminalRows:Columns:
+on that file tells the program of a new size. For env and dir
+see os spawn:...\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         copyRunning: program Arguments: args Environment: env Directory: dir OnTerminalRows: rows Columns: cols IfFail: errBlk = ( |
+            | 
+            os openPtyInto: [|:m. :name. p|
+                p: copy.
+                p pid: (os spawn: program Arguments: args Environment: env Directory: dir
+                              Stdin: nil Stdout: nil Stderr: nil
+                           Terminal: name Rows: rows Columns: cols
+                             IfFail: [|:e| m closeIfFail: [].  ^ errBlk value: e]).
+                p terminal: m.
+                p
+            ] IfFail: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: starting\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         copyRunning: program Arguments: args Environment: env Directory: dir Stdin: in Stdout: out Stderr: err = ( |
+            | 
+            copyRunning: program Arguments: args Environment: env Directory: dir
+                      Stdin: in Stdout: out Stderr: err IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: starting\x7fComment: See os spawn:... for what each argument is.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         copyRunning: program Arguments: args Environment: env Directory: dir Stdin: in Stdout: out Stderr: err IfFail: errBlk = ( |
+             p.
+            | 
+            p: copy.
+            p pid: (os spawn: program Arguments: args Environment: env Directory: dir
+                          Stdin: in Stdout: out Stderr: err
+                       Terminal: '' Rows: 0 Columns: 0
+                         IfFail: [|:e| ^ errBlk value: e]).
+            p).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: starting\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         copyRunning: program Arguments: args OnTerminalRows: rows Columns: cols = ( |
+            | 
+            copyRunning: program Arguments: args Environment: vector Directory: ''
+             OnTerminalRows: rows Columns: cols IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fComment: The exit code if the program has ended of itself, and nil otherwise.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         exitCode = ( |
+            | 
+            poll.
+            status isNotNil && [status < 256] ifTrue: [status] False: [nil]).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fComment: What a shell is sent when its terminal goes away.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         hangUp = ( |
+            | 
+            signal: 1).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         interrupt = ( |
+            | 
+            signal: 2).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         isRunning = ( |
+            | 
+            poll.
+            status isNil).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fComment: Ends the program at once, with no chance to tidy up.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         kill = ( |
+            | 
+            signal: 9).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         poll = ( |
+            | 
+            status isNil && [pid > 0] ifTrue: [
+                status: os reapProcess: pid Block: false IfFail: raiseError].
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         signal: n = ( |
+            | 
+            signal: n IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fComment: Sends the program a signal, by number. It fails with ESRCH
+once the program is known to have ended, because its process
+id may by then belong to another. NetBSD can lose a signal
+sent in the moment after the program is started.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         signal: n IfFail: errBlk = ( |
+            | 
+            isRunning ifFalse: [^ errBlk value: 'ESRCH'].
+            os signalProcess: pid With: n IfFail: [|:e| ^ errBlk value: e].
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fComment: Asks the program to end.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         terminate = ( |
+            | 
+            signal: 15).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fComment: The number of the signal which ended the program, and nil if none did.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         terminatingSignal = ( |
+            | 
+            poll.
+            status isNotNil && [status >= 256] ifTrue: [status - 256] False: [nil]).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fComment: Waits until the program has ended. Other Self processes carry
+on meanwhile, unless no scheduler is running.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         wait = ( |
+            | 
+            [isRunning] whileTrue: [
+                process this isScheduled
+                    ifTrue: [process this sleep: 20]
+                     False: [status: os reapProcess: pid Block: true IfFail: raiseError]].
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         parent* = bootstrap stub -> 'traits' -> 'clonable' -> ().
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
@@ -7477,6 +7846,25 @@ Use decodeSockAddr:Into: to take it apart.\x7fModuleInfo: Module: unix InitialCo
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: terminals\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         terminalRows: rows Columns: cols = ( |
+            | 
+            terminalRows: rows Columns: cols IfFail: raiseError).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: terminals\x7fComment: Sets the size of a terminal. On the master of a pseudo
+terminal this tells the program running there, which is sent
+SIGWINCH.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         terminalRows: rows Columns: cols IfFail: errBlk = ( |
+            | 
+            basicSetTerminalRows: rows Columns: cols IfFail: [|:e| ^ errBlk value: e].
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: C types\x7fComment: Reads an unsigned 32 bit integer in the byte order of the
 machine. It is read as two halves because on the 32 bit VM
 cIntSize:Signed:At: fails for a value that is not a small integer.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
@@ -7528,6 +7916,7 @@ closes, so a process blocked on one looks again this often
 
  bootstrap read: 'unixPrims_wrappers' From: 'glue'
  bootstrap read: 'sockaddr_wrappers' From: 'glue'
+ bootstrap read: 'subprocess_wrappers' From: 'glue'
  bootstrap read: 'unix_stdin' From: 'core'
 
 
