@@ -72,6 +72,8 @@ VM:
 * New socket primitives which take a socket address as a byte vector, and so work for any
   address family: bind, connect, accept, getsockname, getpeername, getsockopt, sendto and
   recvfrom. New primitive for shutdown. The TCP primitives are unchanged
+* New primitives to start another program with fork and exec, to signal it and to learn how
+  it ended, to make a pipe, and to open a pseudo terminal and set its size
 * Thanks to nbuwe, the 32-bit VM can be built with a bundled phkmalloc (`-DSELF_PHKMALLOC=ON`),
   and builds again on SPARC
 * New GitHub Actions workflow builds both VMs, runs the automatic tests and publishes releases
@@ -123,6 +125,13 @@ Objects:
   The limit is on each wait, not on the whole operation, and needs a scheduler running
 * `os_file openTCPHost:Port:Timeout:` gives up if the connection is not made in time, and
   leaves the limit on the socket
+* `os_subprocess` starts another program and follows it: `copyRunning:Arguments:` and its
+  longer forms take arguments, changes to the environment, a directory and files or pipes
+  for its input and output; `wait`, `exitCode`, `terminate` and `kill` see it out.
+  `os pipeInto:IfFail:` makes a pipe
+* `os_subprocess copyRunning:Arguments:OnTerminalRows:Columns:` starts a program such as a
+  shell on a pseudo terminal of its own. `terminal` answers the file to read and write, and
+  `terminalRows:Columns:` on it tells the program of a new size
 * New `tests frameworks ci` for running the Self level tests from CI
 * Thanks to nbuwe, assorted improvements to the `xlib` objects
 
