@@ -7,6 +7,57 @@
 
 # include "_spaceSize.cpp.incl"
 
+# ifdef SELF_RESERVES_ADDRESS_SPACE
+
+static const unsigned long GB_ = 1024UL * 1024 * 1024;
+static const unsigned long MB_ = 1024UL * 1024;
+
+// offsets of the pieces within the reserved block
+static const unsigned long NMethodOffset=     16 * GB_;
+static const unsigned long StubsOffset=       NMethodOffset +  58 * MB_;
+static const unsigned long DepsOffset=        NMethodOffset +  74 * MB_;
+static const unsigned long ScopesOffset=      NMethodOffset +  90 * MB_;
+static const unsigned long ZoneIDOffset=      NMethodOffset + 106 * MB_;
+static const unsigned long CountStubIDOffset= NMethodOffset + 108 * MB_;
+static const unsigned long UseCountOffset=    NMethodOffset + 110 * MB_;
+static const unsigned long AddrSpaceSize=     NMethodOffset + 112 * MB_;
+
+caddr_t HeapStart=        NULL;
+caddr_t NMethodStart=     NULL;
+caddr_t StubsStart=       NULL;
+caddr_t DepsStart=        NULL;
+caddr_t ScopesStart=      NULL;
+caddr_t ZoneIDStart=      NULL;
+caddr_t CountStubIDStart= NULL;
+caddr_t UseCountStart=    NULL;
+caddr_t AddrSpaceEnd=     NULL;
+
+unsigned long MaxHeapSize=        NMethodOffset;
+unsigned long MaxNMethodSize=     StubsOffset       - NMethodOffset;
+unsigned long MaxStubsSize=       DepsOffset        - StubsOffset;
+unsigned long MaxDepsSize=        ScopesOffset      - DepsOffset;
+unsigned long MaxScopesSize=      ZoneIDOffset      - ScopesOffset;
+unsigned long MaxZoneIDSize=      CountStubIDOffset - ZoneIDOffset;
+unsigned long MaxCountStubIDSize= UseCountOffset    - CountStubIDOffset;
+unsigned long MaxUseCountSize=    AddrSpaceSize     - UseCountOffset;
+
+void reserve_address_space() {
+  if (HeapStart != NULL) return;
+  // new space starts a guard page below HeapStart, so ask for room below
+  char* base= OS::reserve_address_range(AddrSpaceSize, GB_, MB_);
+  HeapStart=        base;
+  NMethodStart=     base + NMethodOffset;
+  StubsStart=       base + StubsOffset;
+  DepsStart=        base + DepsOffset;
+  ScopesStart=      base + ScopesOffset;
+  ZoneIDStart=      base + ZoneIDOffset;
+  CountStubIDStart= base + CountStubIDOffset;
+  UseCountStart=    base + UseCountOffset;
+  AddrSpaceEnd=     base + AddrSpaceSize;
+}
+
+# else
+
 unsigned long MaxHeapSize=        NMethodStart     - HeapStart;
 unsigned long MaxNMethodSize=     StubsStart       - NMethodStart;
 unsigned long MaxStubsSize=       DepsStart        - StubsStart;
@@ -15,6 +66,8 @@ unsigned long MaxScopesSize=      ZoneIDStart      - ScopesStart;
 unsigned long MaxZoneIDSize=      CountStubIDStart - ZoneIDStart;
 unsigned long MaxCountStubIDSize= UseCountStart    - CountStubIDStart;
 unsigned long MaxUseCountSize=    AddrSpaceEnd     - UseCountStart;
+
+# endif
 
 
 #define MAKE_SPACE_SLOT_TEMPLATE(s)                                         \

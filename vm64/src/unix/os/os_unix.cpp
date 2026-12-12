@@ -62,16 +62,41 @@
 
   bool OS::is_directed_allocation_supported() { return true; }
 
+  // The block of address space the heap and zones are mapped into.
+  // MAP_FIXED replaces whatever is at the address without complaint, so
+  // it is only ever used inside this block, which the kernel chose and
+  // which therefore overlaps nothing (in particular not the ranges macOS
+  // sets aside for malloc; see spaceSize.hh).
+  static char* reserved_low=  NULL;
+  static char* reserved_high= NULL;
+
+  char* OS::reserve_address_range(size_t size, size_t align, size_t slackBelow) {
+    size_t total= slackBelow + size + align;
+    char* p= (char*)mmap(NULL, total, PROT_NONE, MAP_PRIVATE|MAP_ANON, -1, 0);
+    if (p == MAP_FAILED)
+      fatal1("could not reserve %ld bytes of address space for the heap and zones",
+             (long)total);
+    reserved_low=  p;
+    reserved_high= p + total;
+    char* base= p + slackBelow;
+    base= (char*)(((size_t)base + align - 1) / align * align);
+    return base;
+  }
+
   char* OS::allocate_heap_aligned(caddr_t desiredAddress,
                                   smi size, smi align, const char* name,
                                   bool mustAllocate) {
     if ( desiredAddress != NULL) {
-      // Use MAP_FIXED to guarantee allocation at the desired address.
-      // On ARM64 macOS the kernel ignores mmap hints at high addresses
-      // (32+ GB), making hint-based allocation unreliable for heap
-      // expansion.  MAP_FIXED is safe here because the VM's address
-      // layout places heap at 32 GB and code zones at 64 GB, well
-      // above system libraries.  The Linux path already uses MAP_FIXED.
+      // Use MAP_FIXED to guarantee allocation at the desired address
+      // (the kernel ignores mmap hints up here, and the heap has to be
+      // contiguous).  Refuse anything outside the block we reserved:
+      // there MAP_FIXED could land on top of somebody else's memory.
+      if (reserved_low != NULL
+      &&  (  (char*)desiredAddress        <  reserved_low
+          || (char*)desiredAddress + size >  reserved_high)) {
+        if (mustAllocate) allocate_failed(name);
+        return NULL;
+      }
       char* p = (char*)mmap(desiredAddress,
                             size,
                             PROT_READ|PROT_WRITE,

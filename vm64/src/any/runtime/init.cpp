@@ -117,6 +117,9 @@ void init_globals() {
 # if TARGET_IS_PROFILED
     OS::profile(false);
 # endif
+# ifdef SELF_RESERVES_ADDRESS_SPACE
+  reserve_address_space(); // before anything asks where the heap goes
+# endif
   INIT_DO(CALL_TEMPLATE)
 # if TARGET_ARCH == SPARC_ARCH
   SPARC_INIT_DO(CALL_TEMPLATE)

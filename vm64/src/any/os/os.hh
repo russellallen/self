@@ -53,6 +53,12 @@ class OS {
   // MAP_JIT region at a kernel-chosen address (Apple Silicon W^X);
   // see set_jit_writable below
   static char*  allocate_jit_area(smi &size, const char* name);
+  // Reserve size bytes of address space that nothing else can be given,
+  // with slackBelow more bytes reserved below the address returned, which
+  // is a multiple of align.  Nothing is usable until it is mapped with
+  // allocate_idealized_page_aligned.  Only where the VM cannot rely on
+  // fixed addresses being free (see spaceSize.hh).
+  static char*  reserve_address_range(size_t size, size_t align, size_t slackBelow);
   static void   allocate_failed(const char* what);
 
                                       
