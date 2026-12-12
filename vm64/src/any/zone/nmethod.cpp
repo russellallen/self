@@ -281,7 +281,9 @@ void nmethod::addDeps(dependencyList *dl) {
   fint ndeps= dl->length();
   if (ndeps == depsEnd() - deps()) {
     // no need to allocate new region, just copy
-    copy_words((int32*)dl->start(), (int32*)deps(), depsLen / sizeof(nmln*));
+    // copy_words counts 32-bit words; dividing by sizeof(nmln*) copied only
+    // half of the nodes on 64-bit
+    copy_words((int32*)dl->start(), (int32*)deps(), depsLen / sizeof(int32));
     for (d= deps();  d < depsEnd();  d++)
       d->relocate();
     return;
@@ -291,7 +293,7 @@ void nmethod::addDeps(dependencyList *dl) {
   fint newDepsLen= ndeps * sizeof(nmln);
   char *dAddr= Memory->code->allocateDeps(newDepsLen + sizeof(nmethod*));
   nmln *newDeps= (nmln*) (dAddr + sizeof(nmethod*));
-  copy_words((int32*)dl->start(), (int32*)newDeps, newDepsLen / sizeof(nmln*));
+  copy_words((int32*)dl->start(), (int32*)newDeps, newDepsLen / sizeof(int32));
   for (d= newDeps;  d < newDeps + ndeps;  d++)
     d->relocate();
   Memory->code->deallocateDeps((char*)dBackLinkAddr(),
