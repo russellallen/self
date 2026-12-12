@@ -60,7 +60,9 @@ static nmethod* SendDIMessage_cont( compilingLookup* L ) {
     L->perform_full_lookup();
     return NULL;
   }
-  return L->di_desc()->lookup_compile_and_backpatch(L);
+  nmethod* nm = L->di_desc()->lookup_compile_and_backpatch(L);
+  if (nm == NULL) L->remove_all_deps();  // as in SendMessage_cont
+  return nm;
 }
 
 
@@ -140,7 +142,10 @@ pc_t DIDesc::sendMessage( frame* lookupFrame,
 nmethod* DIDesc::lookup_compile_and_backpatch( compilingLookup* L ) {
 
   nmethod* nm= L->lookupNMethod();
-  set_jump_addr(nm->insts());
+  // NULL: nothing was compiled (e.g. a block whose home is interpreted) and
+  // the caller bridges this send to the interpreter; leave the jump alone
+  if (nm != NULL)
+    set_jump_addr(nm->insts());
   return nm;
 }
 
