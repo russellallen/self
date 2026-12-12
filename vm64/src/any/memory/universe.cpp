@@ -834,10 +834,16 @@ bool universe::write_snapshot(const char *fileName,
 
   // Do not report success until the snapshot is safely on disk.
   if (compressed_snapshot) {
-    if (OS::end_compressing_snapshot(snapFile))
+    // signals have been blocked since start_compressing_snapshot; unblock
+    // them on the way out, whether or not the snapshot made it
+    bool ok=  OS::end_compressing_snapshot(snapFile) == 0
+          &&  OS::sync_snapshot(NULL, fullFileName);
+    if (!ok) {
+      int snap_errno= errno;
+      delete sb;
+      errno= snap_errno;
       return false;
-    if (!OS::sync_snapshot(NULL, fullFileName))
-      return false;
+    }
   } else {
     bool synced= OS::sync_snapshot(snapFile, fullFileName);
     int  sync_errno= errno;
