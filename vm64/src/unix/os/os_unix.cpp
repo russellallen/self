@@ -33,9 +33,107 @@
 
   bool OS::is_directed_allocation_supported() { return true; } // should return desiredAddress
 
+  // MAP_FIXED replaces whatever is already mapped at the address, without
+  // complaint.  The heap and zones go at fixed addresses (spaceSize.hh), so
+  // if the system had put anything there the two would share the memory and
+  // each would wreck the other's data (this is what happened on macOS).  So
+  // before mapping, claim the range with a flag that fails if any of it is
+  // taken.  The VM's own mappings are let through: every request maps align
+  // bytes more than asked for, so neighbours (new and old space, a heap
+  // extension) overlap, and a snapshot may be read over an existing space.
+  // Where the system has no such flag, nothing is checked.
+# if defined(MAP_FIXED_NOREPLACE)
+  static const int claim_flags = MAP_FIXED_NOREPLACE;       // Linux 4.17+
+# elif defined(MAP_EXCL)
+  static const int claim_flags = MAP_FIXED | MAP_EXCL;      // FreeBSD
+# else
+  static const int claim_flags = 0;
+# endif
+
+  static const int max_own_ranges = 256;
+  static char* own_start[max_own_ranges];
+  static char* own_end  [max_own_ranges];
+  static int   n_own_ranges = 0;
+
+  // Note that the VM now has [start, end).  Neighbouring ranges are joined
+  // up (successive heap expansions adjoin), so the table holds one entry per
+  // separate stretch of address space.  False if the table is full.
+  static bool record_own_range(char* start, char* end) {
+    int at = -1;
+    for (int i = 0;  i < n_own_ranges;  i++) {
+      if (own_end[i] == start) { own_end[i]   = end;    at = i;  break; }
+      if (own_start[i] == end) { own_start[i] = start;  at = i;  break; }
+    }
+    if (at < 0) {
+      if (n_own_ranges == max_own_ranges) return false;
+      own_start[n_own_ranges] = start;
+      own_end  [n_own_ranges] = end;
+      n_own_ranges++;
+      return true;
+    }
+    // the grown entry may now meet another one (a gap was filled)
+    for (int i = 0;  i < n_own_ranges;  i++) {
+      if (i == at) continue;
+      if      (own_end[i] == own_start[at]) own_start[at] = own_start[i];
+      else if (own_start[i] == own_end[at]) own_end  [at] = own_end  [i];
+      else continue;
+      n_own_ranges--;
+      own_start[i] = own_start[n_own_ranges];
+      own_end  [i] = own_end  [n_own_ranges];
+      break;
+    }
+    return true;
+  }
+
+  // Claim the parts of [start, end) that the VM has not already mapped;
+  // false if something else is there.
+  static bool claim_address_range(char* start, char* end) {
+    if (claim_flags == 0) return true;
+    char* cur = start;
+    while (cur < end) {
+      char* next = end;
+      bool  mine = false;
+      for (int i = 0;  i < n_own_ranges;  i++) {
+        if (own_start[i] <= cur  &&  cur < own_end[i]) {
+          mine = true;  next = own_end[i];  break;
+        }
+        if (cur < own_start[i]  &&  own_start[i] < next)
+          next = own_start[i];
+      }
+      if (!mine) {
+        char* p = (char*)mmap(cur, next - cur, PROT_NONE,
+                              MAP_PRIVATE | MAP_ANONYMOUS | claim_flags, -1, 0);
+        if (p != cur) {
+          // a kernel that does not know the flag treats the address as a hint
+          if (p != (char*)MAP_FAILED) munmap(p, next - cur);
+          return false;
+        }
+        if (!record_own_range(cur, next)) {
+          // an unrecorded range would be taken for somebody else's the
+          // next time a request overlapped it, so do not keep it
+          munmap(cur, next - cur);
+          warning("too many separate address ranges to keep track of");
+          return false;
+        }
+      }
+      cur = next;
+    }
+    return true;
+  }
+
   char* OS::allocate_heap_aligned(caddr_t desiredAddress,
                                   smi size, smi align, const char* name,
                                   bool mustAllocate) {
+      if ( desiredAddress != NULL
+      &&   !claim_address_range((char*)desiredAddress,
+                                (char*)desiredAddress + size + align)) {
+        if (mustAllocate)
+          fatal3("cannot allocate %s: part of the address range %#lx to %#lx "
+                 "is already in use by something else",
+                 name, (unsigned long)desiredAddress,
+                 (unsigned long)desiredAddress + size + align);
+        desiredAddress = NULL;  // as when the mmap below fails
+      }
       if ( desiredAddress != NULL
       &&   desiredAddress ==
                  mmap(desiredAddress,
