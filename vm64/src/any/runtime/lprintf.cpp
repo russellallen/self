@@ -34,15 +34,13 @@ void lprintf_exit() {
 }
 
 
-void vlprintf(const char* msg, va_list ap) {
-  char buf[10000];
-  vsprintf(buf, msg, ap);
-    
+// Write len bytes, NULs included, to the log file and/or stderr.
+static void lwrite(const char* buf, size_t len) {
   if (LogVMMessages && !logFile) {
     logFile = fopen(OS::log_file_name(), "w");
   }
   if (LogVMMessages) {
-    fputs(buf, logFile);
+    fwrite(buf, 1, len, logFile);
     fflush(logFile);
   }
   if (PrintVMMessages) {
@@ -52,9 +50,15 @@ void vlprintf(const char* msg, va_list ap) {
       SignalBlocker sb; // ensure nothing is lost on OS X -- dmu 2/03
     # endif
     fflush(stdout);
-    fputs(buf, stderr);
+    fwrite(buf, 1, len, stderr);
     fflush(stderr);
   }
+}
+
+void vlprintf(const char* msg, va_list ap) {
+  char buf[10000];
+  vsprintf(buf, msg, ap);
+  lwrite(buf, strlen(buf));
 }
 
 
@@ -145,13 +149,13 @@ volatile void fatal_handler() {
   OS::terminate(-1);
 }
 
-static const int max_len = 500; // really 509 but I'll be conservative
-// I wrote these becase MetroWerks crashes on a %.*s where length is > 509 or something
+// Print exactly len bytes, including any NULs.
 void volatile lprintf_string(int len, const char* bytes) {
-  for (char *p = (char*)bytes, *end = (char*)bytes + len;  p  <  end;  p += max_len)
-    lprintf("%.*s", min(max_len,  end - p), p);
+  if (len > 0) lwrite(bytes, len);
 }
 
+static const int max_len = 500; // really 509 but I'll be conservative
+// I wrote this becase MetroWerks crashes on a %.*s where length is > 509 or something
 void volatile lsprintf_string(char* buf, int len, const char* bytes) {
   for (char *p = (char*)bytes, *end = (char*)bytes + len, *dst = buf;  p  <  end;  p += max_len,  dst += max_len)
     sprintf(dst, "%.*s", min(max_len,  end - p), p);
