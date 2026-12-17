@@ -133,7 +133,7 @@ oop universe::scavenge(oop p) {
     else {
       warning("some memory reserved by the VM has been used;\n"
               "invoking emergency heap expansion...");
-      p = expand_heap_prim(0, 10000000);
+      expand_heap_prim(0, 10000000); // answers the bytes added, not p
     }
   }
   
