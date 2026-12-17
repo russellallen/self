@@ -107,12 +107,12 @@ class nmln {
       prev->next = this;
     } }
   
-  void forward(int32 diff) {
+  void forward(smi diff) {
     // update dependendencies after being forwarded (i.e. scavenging maps)
     *this = *((nmln*) ((char*) this - diff));
     relocate(); }
   
-  void shift(int32 diff) {
+  void shift(smi diff) {
     // update dependencies before being moved (i.e. nmethod compaction)
     if (diff) {
       if (isEmpty()) {
