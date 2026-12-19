@@ -3111,6 +3111,8 @@ args are the strings after the program\'s own name.
 env are strings which change the VM\'s environment for the
 program: \'NAME=value\' sets a variable, \'NAME\' takes it away.
 dir is where the program starts, or \'\' for where the VM is.
+A path which is not absolute, whether it is program or an entry
+of PATH, is taken from dir.
 in, out and err are files, or nil to share the VM\'s.
 tty is the name of the slave of a pseudo terminal, or \'\'.
 With one, the program starts a session of its own with that as

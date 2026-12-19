@@ -2940,6 +2940,12 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
             Against: ['EACCES']
             Named: 'subprocess, not a program'.
 
+            "a name which is not absolute is taken from the directory"
+            p: os_subprocess copyRunning: './sh' Arguments: (sh value: 'exit 5')
+                           Environment: vector Directory: '/bin'
+                                 Stdin: nil Stdout: nil Stderr: nil.
+            check: [p wait exitCode] Against: [5] Named: 'subprocess, a relative name and a directory'.
+
             "found along PATH, with a pipe for what it writes"
             check: [os pipeInto: [|:r. :w. line|
                         p: os_subprocess copyRunning: 'sh'

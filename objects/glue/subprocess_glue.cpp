@@ -19,6 +19,7 @@
 # include <sys/param.h>
 # include <sys/ioctl.h>
 # include <sys/resource.h>
+# include <sys/stat.h>
 # include <sys/wait.h>
 # include <errno.h>
 # include <fcntl.h>
@@ -164,10 +165,22 @@ static char** environment_with(char** changes, int n_changes) {
 }
 
 
-// Finds a program with no slash in its name along PATH, as execvp
-// would, but before the fork.
+// Whether there is a file at path which may be run. A directory may
+// not be, though access() lets one through: for a directory X_OK means
+// that it may be searched.
 
-static bool find_program(const char* name, char* out, size_t out_len) {
+static bool is_program(const char* path) {
+  struct stat st;
+  return stat(path, &st) == 0  &&  S_ISREG(st.st_mode)  &&  access(path, X_OK) == 0;
+}
+
+
+// Finds a program with no slash in its name along PATH, as execvp
+// would, but before the fork. The child changes to dir before the
+// exec, so a relative entry of PATH is looked at from dir, as the exec
+// itself looks at a relative name with a slash in it.
+
+static bool find_program(const char* name, const char* dir, char* out, size_t out_len) {
   if (strchr(name, '/') != NULL) {
     if (strlen(name) >= out_len)  return false;
     strcpy(out, name);
@@ -175,18 +188,50 @@ static bool find_program(const char* name, char* out, size_t out_len) {
   }
   const char* path = getenv("PATH");
   if (path == NULL)  path = "/usr/bin:/bin";
+  char from_dir[MAXPATHLEN];
+  size_t dir_len = strlen(dir);
   while (*path != 0) {
     const char* end = strchr(path, ':');
     size_t len = end == NULL  ?  strlen(path)  :  (size_t)(end - path);
     if (len + 1 + strlen(name) < out_len) {
       if (len == 0) { strcpy(out, name); }
       else          { memcpy(out, path, len);  out[len] = '/';  strcpy(out + len + 1, name); }
-      if (access(out, X_OK) == 0)  return true;
+      if (out[0] == '/'  ||  dir_len == 0) {
+        if (is_program(out))  return true;
+      }
+      else if (dir_len + 1 + strlen(out) < sizeof(from_dir)) {
+        memcpy(from_dir, dir, dir_len);
+        from_dir[dir_len] = '/';
+        strcpy(from_dir + dir_len + 1, out);
+        if (is_program(from_dir))  return true;
+      }
     }
     path += len;
     if (*path == ':')  ++path;
   }
   return false;
+}
+
+
+// Makes a pipe with both ends above descriptor 2. The child sets up
+// descriptors 0 to 2 before the exec, and a VM which has one of them
+// closed would otherwise be given it for the pipe.
+
+static int pipe_above_stdio(int* p) {
+  if (pipe(p) == -1)  return -1;
+  for (int i = 0;  i < 2;  ++i) {
+    if (p[i] > 2)  continue;
+    int fd = fcntl(p[i], F_DUPFD, 3);
+    if (fd == -1) {
+      int e = errno;
+      close(p[0]);  close(p[1]);
+      errno = e;
+      return -1;
+    }
+    close(p[i]);
+    p[i] = fd;
+  }
+  return 0;
 }
 
 
@@ -264,7 +309,7 @@ int spawn_wrap(char* program,
     return -1;
   }
   char found[MAXPATHLEN];
-  if (!find_program(program, found, sizeof(found))) {
+  if (!find_program(program, dir, found, sizeof(found))) {
     errno = ENOENT;
     return -1;
   }
@@ -274,7 +319,7 @@ int spawn_wrap(char* program,
   char** changes = strings_of(env,  env_len,  0, &n_changes);
   char** envp    = changes == NULL  ?  NULL  :  environment_with(changes, n_changes);
   int report[2] = { -1, -1 };
-  if (argv == NULL  ||  envp == NULL  ||  pipe(report) == -1) {
+  if (argv == NULL  ||  envp == NULL  ||  pipe_above_stdio(report) == -1) {
     int e = argv == NULL || envp == NULL  ?  ENOMEM  :  errno;
     free(argv);  free(changes);  free(envp);
     errno = e;
