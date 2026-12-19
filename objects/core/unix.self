@@ -3215,7 +3215,9 @@ waits, and every Self process waits with it.\x7fModuleInfo: Module: unix Initial
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
-         'Category: processes\x7fComment: Sends a signal, by number, to one process.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+         'Category: processes\x7fComment: Sends a signal, by number, to one process, at once. NetBSD
+loses one sent to a program only just started: os_subprocess
+signal: waits for that reason, and this does not.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          signalProcess: pid With: sig IfFail: errBlk = ( |
             | 
@@ -3308,6 +3310,12 @@ For a shell or anything else that wants a terminal:
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
+         'Comment: When the program was started, as times real tells it, or 0 for the prototype.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         startTime <- 0.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
          'Comment: nil until the program is seen to have ended, then what os reapProcess:... answered.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          status <- bootstrap stub -> 'globals' -> 'nil' -> ().
@@ -3362,6 +3370,7 @@ see os spawn:...\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisi
                               Stdin: nil Stdout: nil Stderr: nil
                            Terminal: name Rows: rows Columns: cols
                              IfFail: [|:e| m closeIfFail: [].  ^ errBlk value: e]).
+                p startTime: times real.
                 p terminal: m.
                 p
             ] IfFail: errBlk).
@@ -3387,6 +3396,7 @@ see os spawn:...\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisi
                           Stdin: in Stdout: out Stderr: err
                        Terminal: '' Rows: 0 Columns: 0
                          IfFail: [|:e| ^ errBlk value: e]).
+            p startTime: times real.
             p).
         } | ) 
 
@@ -3414,6 +3424,21 @@ see os spawn:...\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisi
          hangUp = ( |
             | 
             signal: 1).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fComment: Waits until a signal sent to the program will reach it. It
+waits only if the program was started less than signalHoldTime
+ago, and then only for what is left of that time.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         holdEarlySignal = ( |
+             hold.
+             left.
+            | 
+            hold: signalHoldTime.
+            left: (startTime + hold) - times real.
+            (0 < hold) && [0 < left] ifTrue: [process this sleep: (left min: hold)].
+            self).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
@@ -3462,14 +3487,29 @@ see os spawn:...\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisi
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
          'Category: ending\x7fComment: Sends the program a signal, by number. It fails with ESRCH
 once the program is known to have ended, because its process
-id may by then belong to another. NetBSD can lose a signal
-sent in the moment after the program is started.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+id may by then belong to another. A signal for a program only
+just started is held back for a moment where the system would
+otherwise lose it: see signalHoldTime.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          signal: n IfFail: errBlk = ( |
             | 
+            holdEarlySignal.
             isRunning ifFalse: [^ errBlk value: 'ESRCH'].
             os signalProcess: pid With: n IfFail: [|:e| ^ errBlk value: e].
             self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: ending\x7fComment: How long after a program is started, in milliseconds, a
+signal for it is held back. NetBSD 10.1 throws away a signal,
+SIGKILL included, which is sent in the first moments after a
+program starts: kill answers success and the program carries on.
+Measured in two virtual machines, none was lost later than 11 ms
+after the start. Nowhere else is one lost.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         signalHoldTime = ( |
+            | 
+            'netbsd' = host osName ifTrue: [20] False: [0]).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {

@@ -2913,8 +2913,7 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
             Named: 'subprocess, pipes both ways'.
             check: [p wait exitCode] Against: [0] Named: 'subprocess ended at end of file'.
 
-            "A signal is sent only once the program has shown that it is
-             running: NetBSD loses one sent as the program starts."
+            "The program shows that it is running and is then asked to end."
             os pipeInto: [|:r1. :w1|
                 os pipeInto: [|:r2. :w2|
                     p: os_subprocess copyRunning: 'cat' Arguments: vector
@@ -2933,6 +2932,22 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
                     w1 close.
                     r2 close.
                 ] IfFail: raiseError] IfFail: raiseError.
+
+            "A signal sent the moment a program is started arrives all the
+             same: NetBSD would lose it, so os_subprocess holds it back.
+             If it is lost, the check fails after five seconds."
+            os pipeInto: [|:r1. :w1. t|
+                p: os_subprocess copyRunning: 'cat' Arguments: vector
+                    Environment: vector Directory: ''
+                          Stdin: r1 Stdout: nil Stderr: nil.
+                p terminate.
+                r1 close.
+                t: times real.
+                [p isRunning && [(times real - t) < 5000]] whileTrue: [process this sleep: 20].
+                check: [p terminatingSignal] Against: [15] Named: 'subprocess ended by a signal sent at once'.
+                p isRunning ifTrue: [p kill.  p wait].
+                w1 close.
+            ] IfFail: raiseError.
 
             "a terminal: the program sees one, of the size asked for"
             p: os_subprocess copyRunning: '/bin/sh'
