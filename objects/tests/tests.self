@@ -2855,6 +2855,69 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'tests' -> () From: ( | {
+         'Category: VM tests\x7fComment: All methods should have parseable sources -- Mario, 1/6/95\x7fModuleInfo: Module: tests InitialContents: FollowSlot\x7fVisibility: public'
+        
+         sourceStringTest = ( |
+            | 
+            'parsing all methods\' sources ... ' print.
+            browse all do: [|:m|
+              (m type = 'method') || [m type = 'blockMethod'] ifTrue: [
+                m mustBeDisassembled ifFalse: [
+                        m source _ParseObjectIntoPositionTableIfFail: [|:e|
+                          "this is required for methods with empty bodies"
+                          m evalName _ParseObjectIntoPositionTableIfFail: [|:e|
+                            error: 'Unparseable source for mirror ', m printString
+                          ]
+                        ]
+                      ]
+              ]
+            ].
+            ' ok' printLine).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'tests' -> () From: ( | {
+         'Category: VM tests\x7fModuleInfo: Module: tests InitialContents: FollowSlot\x7fVisibility: public'
+        
+         stackTest = ( | {
+                 'ModuleInfo: Module: tests InitialContents: FollowSlot'
+                
+                 m = 'test local'.
+                }  {
+                 'ModuleInfo: Module: tests InitialContents: FollowSlot'
+                
+                 q <- 'another test local'.
+                } 
+            | 
+            'running lowLevelStackTrace...' printLine.
+            [ | :x. n <- 17. | n: 20. process this lowLevelStackTrace. x. ]
+                value: vector copy With: list copyRemoveAll.
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'tests' -> () From: ( | {
+         'Category: core\x7fCategory: collections\x7fModuleInfo: Module: tests InitialContents: FollowSlot\x7fVisibility: public'
+        
+         stringTest = ( |
+            | 
+            'Testing string operations...' printLine.
+            check: [ 'asd' copyWithoutLast ] Against: 'as'
+                Named: '\'asd\' copyWithoutLast'.
+            check: [ 'ab' = ('a', 'b')] Against: true
+                Named: 'string concatenation'.
+            check: [ whiteSpaceTestString leadingWhiteSpace ] Against: 4
+                Named: '\'\\t\\n\\r abc\' leadingWhiteSpace'.
+            check: [
+                | strings <- vector. hashs1 <- vector. hashs2 <- vector. |
+                strings: 10 asVector mapBy: [random string: 10].
+                hashs1: strings copy mapBy: [|:str| str hash].
+                memory garbageCollect.
+                hashs2: strings copy mapBy: [|:str| str hash].
+                hashs1 = hashs2.
+            ] Against: true Named: 'if string hash is preserved across GC'.
+            self).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'tests' -> () From: ( | {
          'Category: core\x7fCategory: subprocesses\x7fModuleInfo: Module: tests InitialContents: FollowSlot\x7fVisibility: public'
         
          subprocessTest = ( |
@@ -2977,69 +3040,6 @@ then with MT. That will help isolate the bug. -- dmu\x7fModuleInfo: Module: test
             check: [p terminal readLineIfFail: ['none']] Against: ['none']
             Named: 'subprocess on a terminal, nothing more to read'.
             p terminal close.
-            self).
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'tests' -> () From: ( | {
-         'Category: VM tests\x7fComment: All methods should have parseable sources -- Mario, 1/6/95\x7fModuleInfo: Module: tests InitialContents: FollowSlot\x7fVisibility: public'
-        
-         sourceStringTest = ( |
-            | 
-            'parsing all methods\' sources ... ' print.
-            browse all do: [|:m|
-              (m type = 'method') || [m type = 'blockMethod'] ifTrue: [
-                m mustBeDisassembled ifFalse: [
-                        m source _ParseObjectIntoPositionTableIfFail: [|:e|
-                          "this is required for methods with empty bodies"
-                          m evalName _ParseObjectIntoPositionTableIfFail: [|:e|
-                            error: 'Unparseable source for mirror ', m printString
-                          ]
-                        ]
-                      ]
-              ]
-            ].
-            ' ok' printLine).
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'tests' -> () From: ( | {
-         'Category: VM tests\x7fModuleInfo: Module: tests InitialContents: FollowSlot\x7fVisibility: public'
-        
-         stackTest = ( | {
-                 'ModuleInfo: Module: tests InitialContents: FollowSlot'
-                
-                 m = 'test local'.
-                }  {
-                 'ModuleInfo: Module: tests InitialContents: FollowSlot'
-                
-                 q <- 'another test local'.
-                } 
-            | 
-            'running lowLevelStackTrace...' printLine.
-            [ | :x. n <- 17. | n: 20. process this lowLevelStackTrace. x. ]
-                value: vector copy With: list copyRemoveAll.
-            self).
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'tests' -> () From: ( | {
-         'Category: core\x7fCategory: collections\x7fModuleInfo: Module: tests InitialContents: FollowSlot\x7fVisibility: public'
-        
-         stringTest = ( |
-            | 
-            'Testing string operations...' printLine.
-            check: [ 'asd' copyWithoutLast ] Against: 'as'
-                Named: '\'asd\' copyWithoutLast'.
-            check: [ 'ab' = ('a', 'b')] Against: true
-                Named: 'string concatenation'.
-            check: [ whiteSpaceTestString leadingWhiteSpace ] Against: 4
-                Named: '\'\\t\\n\\r abc\' leadingWhiteSpace'.
-            check: [
-                | strings <- vector. hashs1 <- vector. hashs2 <- vector. |
-                strings: 10 asVector mapBy: [random string: 10].
-                hashs1: strings copy mapBy: [|:str| str hash].
-                memory garbageCollect.
-                hashs2: strings copy mapBy: [|:str| str hash].
-                hashs1 = hashs2.
-            ] Against: true Named: 'if string hash is preserved across GC'.
             self).
         } | ) 
 

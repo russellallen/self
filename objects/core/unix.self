@@ -1,6 +1,6 @@
  'Sun-$Revision: 30.17 $'
  '
-Copyright 1992-2014 AUTHORS.
+Copyright 1992-2026 AUTHORS.
 See the legal/LICENSE file for license information and legal/AUTHORS for authors.
 '
 ["preFileIn" self] value
@@ -242,6 +242,14 @@ in $PATH.  If not, prompt the user and try again.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: The number the spawn primitive wants: -1 leaves the program with the VM\'s own.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         descriptorOf: file = ( |
+            | 
+            file isNil ifTrue: [-1] False: [file fileDescriptor]).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
          'Category: file operations\x7fCategory: status\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          fcntlFile: file Request: request With: arg IfFail: errBlk = ( |
@@ -353,6 +361,28 @@ Result is a vector of byte vectors (each byte vector is an IP address).
             while_EINTR_do: [ |:errBlk|
                 basicOpenFileName: name  Flags: flags  Mode: mode  IfFail: errBlk
             ] IfFail: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: Opens a pseudo terminal and evaluates blk with its master, a
+file ready for reading and writing, and the name of its slave,
+which a program is given as its terminal by spawn:... Terminal:.
+Give the size to spawn: on macOS the master takes none until
+the program has opened the slave.
+See os_subprocess for the easy way.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         openPtyInto: blk IfFail: errBlk = ( |
+             buf.
+             m.
+             n <- 0.
+            | 
+            buf: byteVector copySize: 1024 FillingWith: 0.
+            m: basicOpenPtyNameInto: buf IfFail: [|:e| ^ errBlk value: e].
+            m initialize: 'pseudo terminal'
+                  IfFail: [|:e| m closeIfFail: [].  ^ errBlk value: e].
+            m ioPollInterval: ptyPollInterval.
+            [0 != (buf byteAt: n)] whileTrue: [n: n succ].
+            blk value: m With: (buf copySize: n) asString).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
@@ -2970,6 +3000,50 @@ Result is a vector of byte vectors (each byte vector is an IP address).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: Makes a pipe and evaluates blk with its reading end and its
+writing end. Both are plain files which block. Hand one to a
+program with spawn:... and close it here afterwards; send
+initialize: \'pipe\' to the one kept, so that reading or writing
+it suspends only the Self process doing so.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         pipeInto: blk IfFail: errBlk = ( |
+             buf.
+             n.
+            | 
+            n: typeSizes byteSize: 'int'.
+            buf: byteVector copySize: 2 * n FillingWith: 0.
+            basicPipeInto: buf IfFail: [|:e| ^ errBlk value: e].
+            blk value: ((os_file copyName: 'pipe') setFd:
+                           buf cIntSize: 8 * n Signed: true At: 0)
+                 With: ((os_file copyName: 'pipe') setFd:
+                           buf cIntSize: 8 * n Signed: true At: n)).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: The ioPollInterval given to the master of a pseudo terminal,
+in milliseconds. macOS raises no SIGIO for one, so a reader
+has to look again of its own accord.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         ptyPollInterval = 20.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: Asks whether a program started with spawn:... has ended.
+Answers nil if it is still running, its exit code if it ended
+of itself, and 256 more than the number of the signal if a
+signal ended it. Once it has answered a number the process is
+gone and must not be asked about again. With bool true it
+waits, and every Self process waits with it.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         reapProcess: pid Block: bool IfFail: errBlk = ( |
+             r.
+            | 
+            r: basicReap: pid Block: (bool ifTrue: 1 False: 0)
+                  IfFail: [|:e| ^ errBlk value: e].
+            512 = r ifTrue: [nil] False: [r]).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
          'Category: file operations\x7fCategory: file naming\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          rename: path1 To: path2 IfFail: failBlk = ( |
@@ -3010,6 +3084,16 @@ Result is a vector of byte vectors (each byte vector is an IP address).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: Sends a signal, by number, to one process, at once. NetBSD
+loses one sent to a program only just started: os_subprocess
+signal: waits for that reason, and this does not.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         signalProcess: pid With: sig IfFail: errBlk = ( |
+            | 
+            basicKill: pid Signal: sig IfFail: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
          'Category: file operations\x7fCategory: opening and closing\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          socketDomain: domain Type: type Protocol: protocol IfFail: errBlk = ( |
@@ -3017,6 +3101,39 @@ Result is a vector of byte vectors (each byte vector is an IP address).
             while_EINTR_do: [|:errBlk|
               basicSocketDomain: domain Type: type Protocol: protocol IfFail: errBlk
             ] IfFail: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: Starts a program and answers its process id. This is the
+plain form: os_subprocess is easier to use.
+program is a path, or a name to be found along PATH.
+args are the strings after the program\'s own name.
+env are strings which change the VM\'s environment for the
+program: \'NAME=value\' sets a variable, \'NAME\' takes it away.
+dir is where the program starts, or \'\' for where the VM is.
+in, out and err are files, or nil to share the VM\'s.
+tty is the name of the slave of a pseudo terminal, or \'\'.
+With one, the program starts a session of its own with that as
+its controlling terminal and its input and output, and in, out
+and err are not looked at. The terminal is given the size rows
+by cols unless either is 0.
+The program gets none of the VM\'s other open files.
+It fails with ENOENT if there is no such program, and with
+the error of the system if the program cannot be run.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         spawn: program Arguments: args Environment: env Directory: dir Stdin: in Stdout: out Stderr: err Terminal: tty Rows: rows Columns: cols IfFail: errBlk = ( |
+            | 
+             basicSpawn: program
+              Arguments: (zeroEnded: (vector copyAddLast: program), args asVector)
+            Environment: (zeroEnded: env)
+              Directory: dir
+                  Stdin: (descriptorOf: in)
+                 Stdout: (descriptorOf: out)
+                 Stderr: (descriptorOf: err)
+               Terminal: tty
+                   Rows: rows
+                Columns: cols
+                 IfFail: errBlk).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
@@ -3124,6 +3241,22 @@ convertSysCallresultToInt:.\x7fModuleInfo: Module: unix InitialContents: FollowS
             ] loop).
         } | ) 
 
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
+         'Category: processes\x7fComment: The strings one after another, each followed by a zero byte.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         zeroEnded: strings = ( |
+             bv.
+             i <- 0.
+             n <- 0.
+            | 
+            strings do: [|:s| n: n + s size + 1].
+            bv: byteVector copySize: n FillingWith: 0.
+            strings do: [|:s|
+                s size do: [|:k| bv at: i + k Put: (s byteAt: k)].
+                i: i + s size + 1].
+            bv).
+        } | ) 
+
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> () From: ( | {
          'Category: OS and filesystem interface\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
@@ -3140,137 +3273,55 @@ SlotsToOmit: parent.
             | ) .
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
-         'Category: processes\x7fComment: The number the spawn primitive wants: -1 leaves the program with the VM\'s own.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
         
-         descriptorOf: file = ( |
-            | 
-            file isNil ifTrue: [-1] False: [file fileDescriptor]).
+         atEOF <- bootstrap stub -> 'globals' -> 'false' -> ().
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
-         'Category: processes\x7fComment: Opens a pseudo terminal and evaluates blk with its master, a
-file ready for reading and writing, and the name of its slave,
-which a program is given as its terminal by spawn:... Terminal:.
-Give the size to spawn: on macOS the master takes none until
-the program has opened the slave.
-See os_subprocess for the easy way.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
+         'Comment: See traits abstractFile ioPollInterval. Set for vsock sockets.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
         
-         openPtyInto: blk IfFail: errBlk = ( |
-             buf.
-             m.
-             n <- 0.
-            | 
-            buf: byteVector copySize: 1024 FillingWith: 0.
-            m: basicOpenPtyNameInto: buf IfFail: [|:e| ^ errBlk value: e].
-            m initialize: 'pseudo terminal'
-                  IfFail: [|:e| m closeIfFail: [].  ^ errBlk value: e].
-            m ioPollInterval: ptyPollInterval.
-            [0 != (buf byteAt: n)] whileTrue: [n: n succ].
-            blk value: m With: (buf copySize: n) asString).
+         ioPollInterval <- 0.
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
-         'Category: processes\x7fComment: Makes a pipe and evaluates blk with its reading end and its
-writing end. Both are plain files which block. Hand one to a
-program with spawn:... and close it here afterwards; send
-initialize: \'pipe\' to the one kept, so that reading or writing
-it suspends only the Self process doing so.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
+         'Comment: See traits abstractFile ioTimeout.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
-         pipeInto: blk IfFail: errBlk = ( |
-             buf.
-             n.
-            | 
-            n: typeSizes byteSize: 'int'.
-            buf: byteVector copySize: 2 * n FillingWith: 0.
-            basicPipeInto: buf IfFail: [|:e| ^ errBlk value: e].
-            blk value: ((os_file copyName: 'pipe') setFd:
-                           buf cIntSize: 8 * n Signed: true At: 0)
-                 With: ((os_file copyName: 'pipe') setFd:
-                           buf cIntSize: 8 * n Signed: true At: n)).
+         ioTimeout <- 0.
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
-         'Category: processes\x7fComment: The ioPollInterval given to the master of a pseudo terminal,
-in milliseconds. macOS raises no SIGIO for one, so a reader
-has to look again of its own accord.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
         
-         ptyPollInterval = 20.
+         name <- 'I have never been opened.'.
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
-         'Category: processes\x7fComment: Asks whether a program started with spawn:... has ended.
-Answers nil if it is still running, its exit code if it ended
-of itself, and 256 more than the number of the signal if a
-signal ended it. Once it has answered a number the process is
-gone and must not be asked about again. With bool true it
-waits, and every Self process waits with it.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> () From: ( | {
+         'Category: platform\x7fCategory: host and filesystem\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
-         reapProcess: pid Block: bool IfFail: errBlk = ( |
-             r.
-            | 
-            r: basicReap: pid Block: (bool ifTrue: 1 False: 0)
-                  IfFail: [|:e| ^ errBlk value: e].
-            512 = r ifTrue: [nil] False: [r]).
+         unixFile = bootstrap setObjectAnnotationOf: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( |
+             {} = 'ModuleInfo: Creator: traits unixFile.
+'.
+            | ) .
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
-         'Category: processes\x7fComment: Sends a signal, by number, to one process, at once. NetBSD
-loses one sent to a program only just started: os_subprocess
-signal: waits for that reason, and this does not.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
-         signalProcess: pid With: sig IfFail: errBlk = ( |
-            | 
-            basicKill: pid Signal: sig IfFail: errBlk).
+         parent* = bootstrap stub -> 'traits' -> 'unixFile' -> ().
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
-         'Category: processes\x7fComment: Starts a program and answers its process id. This is the
-plain form: os_subprocess is easier to use.
-program is a path, or a name to be found along PATH.
-args are the strings after the program\'s own name.
-env are strings which change the VM\'s environment for the
-program: \'NAME=value\' sets a variable, \'NAME\' takes it away.
-dir is where the program starts, or \'\' for where the VM is.
-in, out and err are files, or nil to share the VM\'s.
-tty is the name of the slave of a pseudo terminal, or \'\'.
-With one, the program starts a session of its own with that as
-its controlling terminal and its input and output, and in, out
-and err are not looked at. The terminal is given the size rows
-by cols unless either is 0.
-The program gets none of the VM\'s other open files.
-It fails with ENOENT if there is no such program, and with
-the error of the system if the program cannot be run.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: InitializeToExpression: (semaphore copyCount: 0 Capacity: 1)\x7fVisibility: private'
         
-         spawn: program Arguments: args Environment: env Directory: dir Stdin: in Stdout: out Stderr: err Terminal: tty Rows: rows Columns: cols IfFail: errBlk = ( |
-            | 
-            basicSpawn: program
-             Arguments: (zeroEnded: (vector copyAddLast: program), args asVector)
-           Environment: (zeroEnded: env)
-             Directory: dir
-                 Stdin: (descriptorOf: in)
-                Stdout: (descriptorOf: out)
-                Stderr: (descriptorOf: err)
-              Terminal: tty
-                  Rows: rows
-               Columns: cols
-                IfFail: errBlk).
+         readSema <- semaphore copyCount: 0 Capacity: 1.
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os' -> () From: ( | {
-         'Category: processes\x7fComment: The strings one after another, each followed by a zero byte.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: InitializeToExpression: (semaphore copyCount: 0 Capacity: 1)\x7fVisibility: private'
         
-         zeroEnded: strings = ( |
-             bv.
-             i <- 0.
-             n <- 0.
-            | 
-            strings do: [|:s| n: n + s size + 1].
-            bv: byteVector copySize: n FillingWith: 0.
-            strings do: [|:s|
-                s size do: [|:k| bv at: i + k Put: (s byteAt: k)].
-                i: i + s size + 1].
-            bv).
+         writeSema <- semaphore copyCount: 0 Capacity: 1.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> () From: ( | {
@@ -3303,47 +3354,12 @@ For a shell or anything else that wants a terminal:
             | ) .
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
-         'Comment: The process id, or -1 for the prototype.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
-        
-         pid <- -1.
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
-         'Comment: When the program was started, as times real tells it, or 0 for the prototype.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         startTime <- 0.
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
-         'Comment: nil until the program is seen to have ended, then what os reapProcess:... answered.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         status <- bootstrap stub -> 'globals' -> 'nil' -> ().
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
-         'Comment: The master of the program\'s pseudo terminal, if it has one. Close it when done.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
-        
-         terminal <- bootstrap stub -> 'globals' -> 'nil' -> ().
-        } | ) 
-
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
          'Category: starting\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          copyRunning: program Arguments: args = ( |
             | 
             copyRunning: program Arguments: args IfFail: raiseError).
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
-         'Category: starting\x7fComment: The program shares the input and output of the VM.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
-        
-         copyRunning: program Arguments: args IfFail: errBlk = ( |
-            | 
-            copyRunning: program Arguments: args
-                Environment: vector Directory: ''
-                      Stdin: nil Stdout: nil Stderr: nil
-                     IfFail: errBlk).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
@@ -3398,6 +3414,17 @@ see os spawn:...\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisi
                          IfFail: [|:e| ^ errBlk value: e]).
             p startTime: times real.
             p).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'Category: starting\x7fComment: The program shares the input and output of the VM.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+        
+         copyRunning: program Arguments: args IfFail: errBlk = ( |
+            | 
+            copyRunning: program Arguments: args
+                Environment: vector Directory: ''
+                      Stdin: nil Stdout: nil Stderr: nil
+                     IfFail: errBlk).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
@@ -3464,6 +3491,12 @@ ago, and then only for what is left of that time.\x7fModuleInfo: Module: unix In
          kill = ( |
             | 
             signal: 9).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         parent* = bootstrap stub -> 'traits' -> 'clonable' -> ().
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
@@ -3542,61 +3575,28 @@ on meanwhile, unless no scheduler is running.\x7fModuleInfo: Module: unix Initia
             self).
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> 'parent' -> () From: ( | {
-         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
+         'Comment: The process id, or -1 for the prototype.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
         
-         parent* = bootstrap stub -> 'traits' -> 'clonable' -> ().
+         pid <- -1.
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
-         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
+         'Comment: When the program was started, as times real tells it, or 0 for the prototype.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
-         atEOF <- bootstrap stub -> 'globals' -> 'false' -> ().
+         startTime <- 0.
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
-         'Comment: See traits abstractFile ioPollInterval. Set for vsock sockets.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
+         'Comment: nil until the program is seen to have ended, then what os reapProcess:... answered.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
-         ioPollInterval <- 0.
+         status.
         } | ) 
 
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
-         'Comment: See traits abstractFile ioTimeout.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
+ bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_subprocess' -> () From: ( | {
+         'Comment: The master of the program\'s pseudo terminal, if it has one. Close it when done.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
         
-         ioTimeout <- 0.
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
-         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: publicReadPrivateWrite'
-        
-         name <- 'I have never been opened.'.
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'traits' -> () From: ( | {
-         'Category: platform\x7fCategory: host and filesystem\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
-        
-         unixFile = bootstrap setObjectAnnotationOf: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( |
-             {} = 'ModuleInfo: Creator: traits unixFile.
-'.
-            | ) .
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
-         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         parent* = bootstrap stub -> 'traits' -> 'unixFile' -> ().
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
-         'ModuleInfo: Module: unix InitialContents: InitializeToExpression: (semaphore copyCount: 0 Capacity: 1)\x7fVisibility: private'
-        
-         readSema <- semaphore copyCount: 0 Capacity: 1.
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'globals' -> 'unixGlobals' -> 'os_file' -> () From: ( | {
-         'ModuleInfo: Module: unix InitialContents: InitializeToExpression: (semaphore copyCount: 0 Capacity: 1)\x7fVisibility: private'
-        
-         writeSema <- semaphore copyCount: 0 Capacity: 1.
+         terminal.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'abstractFile' -> 'abstractFlags' -> () From: ( | {
@@ -3768,13 +3768,6 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
-         'Category: protocol familes (same as address for now)\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
-        
-         pf_appletalk = ( |
-            | af_appletalk).
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
          'Category: get/set sockopt\x7fComment: The level for the IPv6 options. The same on every system.\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
          ipproto_ipv6 = 41.
@@ -3789,8 +3782,8 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
          'Category: protocol familes (same as address for now)\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
-         pf_inet6 = ( |
-            | af_inet6).
+         pf_appletalk = ( |
+            | af_appletalk).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
@@ -3798,6 +3791,13 @@ in the OS specific objects.\x7fModuleInfo: Creator: traits unixFile bsdAndSolari
         
          pf_inet = ( |
             | af_inet).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
+         'Category: protocol familes (same as address for now)\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
+        
+         pf_inet6 = ( |
+            | af_inet6).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> () From: ( | {
@@ -4069,17 +4069,6 @@ with a byte vector of the right size.\x7fModuleInfo: Module: unix InitialContent
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
-         'Category: C types\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         hostIsBigEndian = ( |
-             bv.
-            | 
-            bv: byteVector copySize: 2 FillingWith: 0.
-            bv at: 1 Put: 1.
-            1 = (bv cIntSize: 16 Signed: false At: 0)).
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: C types\x7fComment: b is the byte of a character.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
          hexDigitValue: b IfFail: errBlk = ( |
@@ -4088,6 +4077,17 @@ with a byte vector of the right size.\x7fModuleInfo: Module: unix InitialContent
             (b >= 97) && [b <= 102] ifTrue: [^ b - 87].
             (b >= 65) && [b <= 70]  ifTrue: [^ b - 55].
             errBlk value).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: C types\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         hostIsBigEndian = ( |
+             bv.
+            | 
+            bv: byteVector copySize: 2 FillingWith: 0.
+            bv at: 1 Put: 1.
+            1 = (bv cIntSize: 16 Signed: false At: 0)).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
@@ -4285,10 +4285,29 @@ os hostAddressesForName:.\x7fModuleInfo: Module: unix InitialContents: FollowSlo
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: asyncIO\x7fComment: The time by which a wait that starts now must be over, or
+nil if there is no limit. See ioTimeout.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         ioDeadline = ( |
+            | 
+            (0 = ioTimeout) || [process this isScheduled not] ifTrue: [^ nil].
+            times real + ioTimeout).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: file naming\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
          isAbsolutePath: path = ( |
             | directorySeparator = path first).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Whether str has a colon, which no host name or IPv4 address has.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         isInet6Literal: str = ( |
+            | 
+            str size do: [|:i| 58 = (str byteAt: i) ifTrue: [^ true]].
+            false).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
@@ -5532,15 +5551,15 @@ one byte each.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibi
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> 'socketConstants' -> () From: ( | {
-         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         bsdAndSolarisShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> ().
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> 'socketConstants' -> () From: ( | {
          'Category: address families\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
          af_inet6 = 28.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> 'socketConstants' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         bsdAndSolarisShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> ().
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'freebsd' -> 'socketConstants' -> () From: ( | {
@@ -6441,15 +6460,15 @@ the byte order of the machine.\x7fModuleInfo: Module: unix InitialContents: Foll
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
-         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         bsdShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> ().
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
          'Category: address families\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
          af_inet6 = 10.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         bsdShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'bsd' -> 'socketConstants' -> ().
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'linux' -> 'socketConstants' -> () From: ( | {
@@ -6861,15 +6880,15 @@ one byte each.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibi
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> 'socketConstants' -> () From: ( | {
-         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         bsdAndSolarisShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> ().
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> 'socketConstants' -> () From: ( | {
          'Category: address families\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
          af_inet6 = 24.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> 'socketConstants' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         bsdAndSolarisShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> ().
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'netbsd' -> 'socketConstants' -> () From: ( | {
@@ -7364,15 +7383,15 @@ the byte order of the machine.\x7fModuleInfo: Module: unix InitialContents: Foll
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> 'socketConstants' -> () From: ( | {
-         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         bsdAndSolarisShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> ().
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> 'socketConstants' -> () From: ( | {
          'Category: address families\x7fModuleInfo: Module: unix InitialContents: FollowSlot'
         
          af_inet6 = 26.
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> 'socketConstants' -> () From: ( | {
+         'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         bsdAndSolarisShared* = bootstrap stub -> 'traits' -> 'unixFile' -> 'bsdAndSolarisSharedSocketConstants' -> ().
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'osVariants' -> 'solaris' -> 'socketConstants' -> () From: ( | {
@@ -7474,7 +7493,7 @@ system does not tell.\x7fModuleInfo: Creator: traits unixFile peerCredentialsPro
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'peerCredentialsProto' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
-         gid <- bootstrap stub -> 'globals' -> 'nil' -> ().
+         gid.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'peerCredentialsProto' -> () From: ( | {
@@ -7486,13 +7505,13 @@ system does not tell.\x7fModuleInfo: Creator: traits unixFile peerCredentialsPro
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'peerCredentialsProto' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
-         pid <- bootstrap stub -> 'globals' -> 'nil' -> ().
+         pid.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> 'peerCredentialsProto' -> () From: ( | {
          'ModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: public'
         
-         uid <- bootstrap stub -> 'globals' -> 'nil' -> ().
+         uid.
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
@@ -7604,26 +7623,6 @@ methods. Answers the number of bytes sent.\x7fModuleInfo: Module: unix InitialCo
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
-         'Category: asyncIO\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         setSyncIfFail: failBlock = ( |
-            | 
-            fcntl: fcntls f_setfl 
-             With: 0
-            IfFail: [|:e| ^ failBlock value: e].
-            self).
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
-         'Category: socket operations\x7fCategory: socket addresses\x7fComment: Whether str has a colon, which no host name or IPv4 address has.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         isInet6Literal: str = ( |
-            | 
-            str size do: [|:i| 58 = (str byteAt: i) ifTrue: [^ true]].
-            false).
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
          'Category: socket operations\x7fCategory: options\x7fComment: Stops an IPv6 socket taking IPv4 as well. Left alone, Linux
 and macOS take both and FreeBSD and NetBSD do not.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
         
@@ -7633,6 +7632,17 @@ and macOS take both and FreeBSD and NetBSD do not.\x7fModuleInfo: Module: unix I
                        OptName: socketConstants ipv6_v6only
                          Value: 1
                         IfFail: errBlk).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: asyncIO\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         setSyncIfFail: failBlock = ( |
+            | 
+            fcntl: fcntls f_setfl 
+             With: 0
+            IfFail: [|:e| ^ failBlock value: e].
+            self).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
@@ -7654,41 +7664,6 @@ so_reuseaddr. See getsockoptIntLevel:OptName:.\x7fModuleInfo: Module: unix Initi
             buf cIntSize: (typeSizes bitSize: 'int') Signed: true At: 0 Put: n.
             setsockoptLevel: level OptName: optName OptVal: buf
                      IfFail: [|:e| ^ errBlk value: e].
-            self).
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
-         'Category: asyncIO\x7fComment: The time by which a wait that starts now must be over, or
-nil if there is no limit. See ioTimeout.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         ioDeadline = ( |
-            | 
-            (0 = ioTimeout) || [process this isScheduled not] ifTrue: [^ nil].
-            times real + ioTimeout).
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
-         'Category: asyncIO\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         suspendIfAsync = ( |
-            | 
-            suspendIfAsyncAtMost: 0).
-        } | ) 
-
- bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
-         'Category: asyncIO\x7fComment: Suspends the process until the file may be ready, for a
-caller which then tries again. deadline is what ioDeadline
-answered when the caller began to wait. Once it has passed,
-blk is evaluated in place of waiting: the caller has by then
-tried once more.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
-        
-         suspendUntil: deadline IfTimedOut: blk = ( |
-             left.
-            | 
-            deadline ifNil: [suspendIfAsync. ^ self].
-            left: deadline - times real.
-            left <= 0 ifTrue: [^ blk value].
-            suspendIfAsyncAtMost: left.
             self).
         } | ) 
 
@@ -7873,6 +7848,31 @@ Use decodeSockAddr:Into: to take it apart.\x7fModuleInfo: Module: unix InitialCo
             buf: byteVector copySize: sockaddrMaxSize FillingWith: 0.
             n: basicGetSockNameInto: buf IfFail: [|:e| ^ errBlk value: e].
             buf copySize: n).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: asyncIO\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         suspendIfAsync = ( |
+            | 
+            suspendIfAsyncAtMost: 0).
+        } | ) 
+
+ bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
+         'Category: asyncIO\x7fComment: Suspends the process until the file may be ready, for a
+caller which then tries again. deadline is what ioDeadline
+answered when the caller began to wait. Once it has passed,
+blk is evaluated in place of waiting: the caller has by then
+tried once more.\x7fModuleInfo: Module: unix InitialContents: FollowSlot\x7fVisibility: private'
+        
+         suspendUntil: deadline IfTimedOut: blk = ( |
+             left.
+            | 
+            deadline ifNil: [suspendIfAsync. ^ self].
+            left: deadline - times real.
+            left <= 0 ifTrue: [^ blk value].
+            suspendIfAsyncAtMost: left.
+            self).
         } | ) 
 
  bootstrap addSlotsTo: bootstrap stub -> 'traits' -> 'unixFile' -> () From: ( | {
